@@ -654,6 +654,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // Opened again from the home screen icon: show the safety notice, unless a route is on.
+        if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+                && destination == null && testDrive == null) {
+            showDisclaimer();
+        }
         setIntent(intent);
         maybeStartTestFromIntent(intent);
         handleShare(intent);
@@ -664,8 +669,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         super.onStart();
         mapView.onStart();
         mapPicker.onStart();
-        // The safety notice comes up every time RoadTrack is opened or brought back.
-        showDisclaimer();
+        // The safety notice comes up when RoadTrack is opened (see disclaimerDue), never mid-drive.
+        if (stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt > AWAY_MS) disclaimerDue = true;
+        if (disclaimerDue && destination == null && testDrive == null) showDisclaimer();
+        else startGpsOrAskPermission(); // back from Spotify, recents, a notification or the lock screen
+        disclaimerDue = false;
         ui.post(clockTick);
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         startNowPlaying();
@@ -694,6 +702,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     @Override
     protected void onStop() {
+        stoppedAt = SystemClock.elapsedRealtime();
         if (testDrive != null) testDrive.stop();
         ui.removeCallbacks(clockTick);
         unregisterReceiver(batteryReceiver);
@@ -1479,6 +1488,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     // ------------------------------------------------------------------ disclaimer
 
     private View disclaimer;
+    /** Show the safety notice on the next onStart: a fresh start, or after a long time away. */
+    private boolean disclaimerDue = true;
+    private long stoppedAt;
+    private static final long AWAY_MS = 30 * 60_000L;
 
     static final String DISCLAIMER_TEXT =
             "RoadTrack is a hobby project, not certified navigation. You use it at your own risk.\n\n"
@@ -1509,7 +1522,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         return sb;
     }
 
-    /** Shown every time the app comes on screen, before RoadTrack uses location. Never mirrored. */
+    /** Shown when RoadTrack is opened (not on return from another app, never during a route). Never mirrored. */
     private void showDisclaimer() {
         if (disclaimer != null) return;
         disclaimer = getLayoutInflater().inflate(R.layout.disclaimer, null);

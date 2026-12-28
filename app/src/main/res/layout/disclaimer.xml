@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Safety notice shown every time RoadTrack opens. Styled like the HUD itself: pure black,
+<!-- Safety notice shown when RoadTrack is opened from the home screen. Styled like the HUD itself: pure black,
      plain type, one accent stripe, numbered rules. Never mirrored. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"

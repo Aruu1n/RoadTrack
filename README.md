@@ -104,7 +104,8 @@ windshield.
 ## Safety and disclaimer
 
 RoadTrack is a hobby project, not certified navigation. You use it at your own risk. The app
-shows this every time it opens, and it is always in the sidebar under **Safety**.
+shows this every time you open it from the home screen (not when it comes back from another
+app, and never during a route), and it is always in the sidebar under **Safety**.
 
 - Set the destination and layout before you drive. Don't handle the phone while driving.
 - **Made for night drives.** In daylight the reflection is hard to see, and a phone on the
