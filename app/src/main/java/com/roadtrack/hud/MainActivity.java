@@ -946,7 +946,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         if (testDrive != null) return;
         setEditing(false);
         double la = 14.5995, lo = 120.9842, brg = Double.NaN; // Manila, if the phone has no position yet
-        if (lastFix != null) {
+        if (testStartAt != null) { // debug: start somewhere else (e.g. for screenshots that don't show home)
+            la = testStartAt[0];
+            lo = testStartAt[1];
+            brg = testStartAt.length > 2 ? testStartAt[2] : Double.NaN;
+        } else if (lastFix != null) {
             la = lastFix.lat;
             lo = lastFix.lon;
             brg = lastFix.bearing;
@@ -1330,6 +1334,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     }
 
     /** Debug builds only: "adb shell am start ... --ez test_drive true" runs the test drive (for checking it without taps). */
+    private double[] testStartAt; // debug builds: where the test drive starts, null = here
+
     private void maybeStartTestFromIntent(Intent intent) {
         boolean debuggable = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         if (debuggable && intent != null && intent.getStringExtra("civvy_hear") != null) {
@@ -1417,6 +1423,19 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         }
         if (!debuggable || intent == null || !intent.getBooleanExtra("test_drive", false)) return;
         intent.removeExtra("test_drive");
+        // Optional: --es test_at "lat,lon[,bearing]" starts the test drive there instead of here.
+        testStartAt = null;
+        String at = intent.getStringExtra("test_at");
+        intent.removeExtra("test_at");
+        if (at != null) {
+            try {
+                String[] a = at.split(",");
+                testStartAt = new double[a.length];
+                for (int i = 0; i < a.length; i++) testStartAt[i] = Double.parseDouble(a[i].trim());
+            } catch (NumberFormatException e) {
+                testStartAt = null;
+            }
+        }
         ui.postDelayed(this::startTestDrive, 2500);
     }
 
