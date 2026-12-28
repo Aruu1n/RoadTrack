@@ -39,7 +39,9 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
 - **Civvy (offline voice):**
   - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
   - message announcements that stay discreet (Messenger, WhatsApp, Messages, Telegram, Viber,
-    Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?";
+    Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?". Emoji and smileys
+    are never read aloud. A busy group chat is spoken once every 5 minutes, but each new message
+    still pops up. Replies you send (for example from a Messenger chat head) are not announced;
   - a message pop-up at the top of the map, styled like the next-road card: who and the app
     (plus the hint), then the words while Civvy reads them; it fades away on its own;
   - calls: "Maria is calling." Say "answer" or "decline";

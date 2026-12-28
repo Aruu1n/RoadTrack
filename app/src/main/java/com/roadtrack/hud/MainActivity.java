@@ -1365,7 +1365,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             intent.removeExtra("civvy_test");
             ui.postDelayed(() -> {
                 android.util.Log.i("Civvy", "voice " + civvy.describeVoice());
-                civvy.testMessage(t[0], t.length > 1 ? t[1] : "hello");
+                // "Name|text", or "group:Group Name|Name|text" for a group chat
+                if (t[0].startsWith("group:") && t.length > 1) {
+                    String[] st = t[1].split("\\|", 2);
+                    civvy.testGroupMessage(t[0].substring(6), st[0], st.length > 1 ? st[1] : "hello");
+                } else {
+                    civvy.testMessage(t[0], t.length > 1 ? t[1] : "hello");
+                }
             }, 2500);
         }
         if (!debuggable || intent == null || !intent.getBooleanExtra("test_drive", false)) return;

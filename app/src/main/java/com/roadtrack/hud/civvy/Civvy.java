@@ -316,13 +316,18 @@ public final class Civvy {
 
     /** Says a line after what is already queued. */
     private void say(String text, boolean cache, Runnable after) {
-        queue.add(new Line(text, cache, after));
+        String t = speakable(text);
+        if (t.isEmpty()) { // nothing but emoji
+            if (after != null) ui.post(after);
+            return;
+        }
+        queue.add(new Line(t, cache, after));
         pump();
     }
 
     /** Says a line before anything else waiting (directions can't wait). */
     private void sayFirst(String text, Runnable after) {
-        queue.addFirst(new Line(text, false, after));
+        queue.addFirst(new Line(speakable(text), false, after));
         pump();
     }
 
@@ -611,6 +616,17 @@ public final class Civvy {
         announce(m);
     }
 
+    /** Debug: a group chat message, through the same path as a real one (bundling, busy-group rule). */
+    public void testGroupMessage(String group, String sender, String text) {
+        Incoming m = new Incoming();
+        m.app = "Messenger";
+        m.group = group;
+        m.sender = cleanName(sender);
+        m.text = text;
+        m.when = System.currentTimeMillis();
+        bundle(m);
+    }
+
     /** A sample line in the chosen voice (after picking a voice). */
     public void preview() {
         hush();
@@ -673,6 +689,10 @@ public final class Civvy {
         Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof Bundle) {
             Bundle last = (Bundle) msgs[msgs.length - 1];
+            if (fromMe(x, last)) {
+                if (fresh) Log.i(TAG, appLabel + ": skipped your own reply");
+                return null;
+            }
             CharSequence t = last.getCharSequence("text");
             if (t != null) text = t.toString();
             Object person = last.get("sender_person");
@@ -719,6 +739,22 @@ public final class Civvy {
         return m;
     }
 
+    /** True when the newest message in the chat is one you sent (e.g. a reply typed in a chat head). */
+    private static boolean fromMe(Bundle x, Bundle last) {
+        Object person = last.get("sender_person");
+        CharSequence name = person instanceof android.app.Person ? ((android.app.Person) person).getName() : null;
+        if (name == null) name = last.getCharSequence("sender");
+        if (name == null) return true; // Android's MessagingStyle: no sender means "you"
+        Object me = x.get(Notification.EXTRA_MESSAGING_PERSON);
+        CharSequence myName = me instanceof android.app.Person ? ((android.app.Person) me).getName()
+                : x.getCharSequence(Notification.EXTRA_SELF_DISPLAY_NAME);
+        if (person instanceof android.app.Person && me instanceof android.app.Person) {
+            String a = ((android.app.Person) person).getKey(), b = ((android.app.Person) me).getKey();
+            if (a != null && a.equals(b)) return true;
+        }
+        return myName != null && myName.toString().trim().equalsIgnoreCase(name.toString().trim());
+    }
+
     private static String cleanName(String s) {
         s = s.trim();
         // A bare address ("maria.santos@example.com") is said as "maria santos".
@@ -745,7 +781,14 @@ public final class Civvy {
         if (m.group != null) {
             Long last = groupSaid.get(m.group);
             long now = System.currentTimeMillis();
-            if (last != null && now - last < GROUP_QUIET_MS) return; // busy group: stay quiet
+            if (last != null && now - last < GROUP_QUIET_MS) {
+                // Busy group: still show it on the HUD, just don't speak it again for a while.
+                Log.i(TAG, "group message: shown, not spoken (busy group)");
+                lastMessage = m;
+                remember(m);
+                popUp(m, false);
+                return;
+            }
             groupSaid.put(m.group, now);
         }
         String key = m.group != null ? "g:" + m.group : "p:" + m.sender;
@@ -842,6 +885,22 @@ public final class Civvy {
     private static String numberWord(int n) {
         String[] w = {"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"};
         return n < w.length ? w[n] : "Several";
+    }
+
+    /** Emoji, symbols and smileys like :) or <3 are never spoken: in names, group names or text. */
+    private static final java.util.regex.Pattern EMOJI = java.util.regex.Pattern.compile(
+            "[\\p{So}\\p{Cs}\\p{Co}\\p{Cn}\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}"
+                    + "\\x{FE00}-\\x{FE0F}\\x{200D}\\x{20E3}\\x{E0020}-\\x{E007F}\\x{3030}\\x{303D}\\x{3297}\\x{3299}]");
+    private static final java.util.regex.Pattern SMILEY = java.util.regex.Pattern.compile(
+            "(?<![\\p{L}\\p{N}])(?:[:;=][-'^o]?[)(\\]\\[DPpOo3*|/\\\\@$]+|<3+|</3|\\^_*\\^|T_T|-_-|xD+|XD+)(?![\\p{L}\\p{N}])");
+
+    static String speakable(String s) {
+        if (s == null) return "";
+        String t = EMOJI.matcher(s).replaceAll(" ");
+        t = SMILEY.matcher(t).replaceAll(" ");
+        t = t.replaceAll("\\s+([,.!?:])", "$1").replaceAll("([,:])\\s*([,.:])", "$2")
+                .replaceAll("^[\\s,.:]+", "").replaceAll("\\s+", " ").trim();
+        return t;
     }
 
     /** The words, cleaned up for speaking: links and emoji left out, kept short. */
