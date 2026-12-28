@@ -98,10 +98,9 @@ final class PiperVoice {
                 }
                 if (pcm == null) {
                     long t = System.currentTimeMillis();
-                    GeneratedAudio a = tts.generate(text, 0, 1.0f);
-                    pcm = louder(a.getSamples());
+                    pcm = make(text);
                     Log.i(TAG, "made " + Private.text(text) + " in " + (System.currentTimeMillis() - t) + " ms ("
-                            + (pcm.length * 1000L / Math.max(1, a.getSampleRate())) + " ms of speech)");
+                            + (pcm.length * 1000L / Math.max(1, tts.sampleRate())) + " ms of speech)");
                     if (cacheIt) synchronized (cache) {
                         cache.put(text, pcm);
                     }
@@ -123,13 +122,58 @@ final class PiperVoice {
                 synchronized (cache) {
                     if (cache.containsKey(text)) return;
                 }
-                float[] pcm = louder(tts.generate(text, 0, 1.0f).getSamples());
+                float[] pcm = make(text);
                 synchronized (cache) {
                     cache.put(text, pcm);
                 }
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    /**
+     * Cori races through a line in one breath ("rapping"), so lines are spoken phrase by
+     * phrase with real pauses: a short one after a comma, a longer one after a sentence or a
+     * colon. Cori is also slowed down a little; Alba keeps her normal pace.
+     */
+    private float[] make(String text) {
+        OfflineTts t = tts;
+        float speed = "cori".equals(name) ? 0.86f : 1.0f;
+        int rate = t.sampleRate();
+        java.util.List<float[]> parts = new java.util.ArrayList<>();
+        java.util.regex.Matcher m = PHRASE.matcher(text);
+        while (m.find()) {
+            String phrase = m.group(1).trim();
+            String end = m.group(2);
+            if (phrase.isEmpty() || !phrase.matches(".*[\\p{L}\\p{N}].*")) continue;
+            parts.add(trim(t.generate(phrase + (end.isEmpty() ? "" : end.substring(0, 1)), 0, speed).getSamples()));
+            int gapMs = end.isEmpty() ? 0 : end.startsWith(",") || end.startsWith(";") ? 230 : 420;
+            parts.add(new float[rate * gapMs / 1000]);
+        }
+        if (parts.isEmpty()) return louder(t.generate(text, 0, speed).getSamples());
+        int n = 0;
+        for (float[] a : parts) n += a.length;
+        float[] all = new float[n];
+        int at = 0;
+        for (float[] a : parts) {
+            System.arraycopy(a, 0, all, at, a.length);
+            at += a.length;
+        }
+        return louder(all);
+    }
+
+    /** A phrase and the punctuation that ends it (or nothing at the end of the line). */
+    private static final java.util.regex.Pattern PHRASE =
+            java.util.regex.Pattern.compile("([^,.;:!?]+(?:[.,:](?=\\d)[^,.;:!?]*)*)([,.;:!?]+|$)");
+
+    /** Cuts the silence Piper leaves before and after a phrase, so the pauses are even. */
+    private static float[] trim(float[] pcm) {
+        int a = 0, b = pcm.length;
+        while (a < b && Math.abs(pcm[a]) < 0.004f) a++;
+        while (b > a && Math.abs(pcm[b - 1]) < 0.004f) b--;
+        a = Math.max(0, a - 200);
+        b = Math.min(pcm.length, b + 400);
+        return java.util.Arrays.copyOfRange(pcm, a, b);
     }
 
     /**
