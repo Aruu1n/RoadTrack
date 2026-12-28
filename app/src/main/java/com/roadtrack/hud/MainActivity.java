@@ -1071,6 +1071,25 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             + "\u2022  Directions, speed and arrival times can be wrong. Always follow road signs and traffic "
             + "rules, and obey local laws on phones in vehicles.";
 
+    /** The disclaimer with real bullets, so wrapped lines line up under the text, not the dot. */
+    CharSequence disclaimerText(float d) {
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder();
+        String[] paras = DISCLAIMER_TEXT.split("\n\n");
+        for (int i = 0; i < paras.length; i++) {
+            String para = paras[i];
+            boolean bullet = para.startsWith("\u2022");
+            if (bullet) para = para.substring(1).trim();
+            int start = sb.length();
+            sb.append(para);
+            if (bullet) {
+                sb.setSpan(new android.text.style.BulletSpan((int) (10 * d)), start, sb.length(),
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (i < paras.length - 1) sb.append("\n\n");
+        }
+        return sb;
+    }
+
     /** Shown once, at first start, before RoadTrack asks for location. Never mirrored. */
     private void showDisclaimer() {
         if (disclaimer != null) return;
@@ -1081,7 +1100,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         scroll.setFillViewport(true);
         android.widget.LinearLayout col = new android.widget.LinearLayout(this);
         col.setOrientation(android.widget.LinearLayout.VERTICAL);
-        col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        col.setGravity(android.view.Gravity.CENTER);
         int pad = (int) (24 * d);
         col.setPadding(pad, pad, pad, pad);
 
@@ -1091,16 +1110,17 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         title.setTextSize(15);
         title.setLetterSpacing(0.16f);
         title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        col.addView(title);
+        int textW = (int) Math.min(560 * d, getResources().getDisplayMetrics().widthPixels - 2 * pad);
+        col.addView(title, new android.widget.LinearLayout.LayoutParams(
+                textW, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView body = new TextView(this);
-        body.setText(DISCLAIMER_TEXT);
+        body.setText(disclaimerText(d));
         body.setTextColor(0xFFA0A6AD);
         body.setTextSize(13);
         body.setLineSpacing(2 * d, 1f);
         android.widget.LinearLayout.LayoutParams bodyLp = new android.widget.LinearLayout.LayoutParams(
-                (int) Math.min(560 * d, getResources().getDisplayMetrics().widthPixels - 2 * pad),
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+                textW, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
         bodyLp.topMargin = (int) (16 * d);
         bodyLp.bottomMargin = (int) (20 * d);
         col.addView(body, bodyLp);
@@ -1559,7 +1579,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         });
         findViewById(R.id.btn_test_drive).setOnClickListener(v -> startTestDrive());
         setupCivvy();
-        ((TextView) findViewById(R.id.safety_note)).setText(DISCLAIMER_TEXT);
+        ((TextView) findViewById(R.id.safety_note)).setText(
+                disclaimerText(getResources().getDisplayMetrics().density));
         View credit = findViewById(R.id.map_credit);
         credit.animate().alpha(0f).setStartDelay(8000).setDuration(1500)
                 .withEndAction(() -> credit.setVisibility(View.GONE)).start();
