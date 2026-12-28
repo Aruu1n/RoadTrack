@@ -1185,8 +1185,6 @@ public final class Civvy {
         if (has(c, "best lap", "fastest lap", "lap time", "last lap", "my best")) return track("best");
         if (has(c, "clear points", "remove points", "delete points")) return track("clearpoints");
         if (has(c, "add point", "set point", "mark point", "new point", "next point", "point here")) return track("point");
-        if (has(c, "track map", "map view")) return track("map");
-        if (has(c, "track shape", "shape view")) return track("shape");
         if (has(c, "reply", "send")) return replyCommand(c);
         if (has(c, "go home", "take me home", "home")) return place("home");
         if (has(c, "go to work", "take me to work", "work")) return place("work");

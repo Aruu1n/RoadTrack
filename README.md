@@ -68,7 +68,7 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status);
     - track mode: "track mode", "set start line", "add point", "set finish line",
-      "best lap", "reset laps", "clear points", "track map", "track shape", "exit track".
+      "best lap", "reset laps", "clear points", "exit track".
 - **Track mode:** a lap timer on a track you make from the road. Tap the flag at the top of
   the sidebar.
   - **Circuit:** set start point A where you are. On the first lap, add points B, C… as you
@@ -79,14 +79,14 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     thirds.
   - **A to B:** set start A, add points on the way if you like, and set the finish at the end.
     Every run after that is timed, point to point.
-  - **Map view:** the real map under your track, with A, B, C, you, and the part of the lap
-    already driven. Or switch to the track shape on black. A small ring shows how much of
-    the lap is done ("62%").
+  - **Screen:** the HUD's 3D map in the middle, following you with the track ahead in blue
+    and the points lettered. The lap progress has its own box (a ring and "62%", with metres
+    done), and the whole track in 2D has its own mini box with A, B, C and you on it.
   - Lap times are worked out between GPS positions, so they're good to about a tenth of a
     second.
-  - The screen shows the lap time, the live gap to your best lap with a green or red bar,
-    speed, the track's shape with you on it, best, last and ideal lap (your best sectors added
-    together), top speed, and the last laps.
+  - Also on screen: the lap time, the live gap to your best lap with a green or red bar,
+    speed and top speed, best, last and ideal lap (your best sectors added together), and
+    the last laps.
   - Sectors: each lap is split into thirds. Purple is your best ever, green is faster than
     last lap, yellow is slower.
   - Civvy calls out each lap: "Lap 3. 1 minute 8.3. Best lap, 4 tenths faster."

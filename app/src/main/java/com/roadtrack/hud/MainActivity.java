@@ -1017,11 +1017,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         track = new TrackMode(prefs, new TrackMode.Host() {
             @Override
             public void onTrackChanged() {
-                if (trackScreen.getVisibility() == View.VISIBLE) {
-                    TrackMap m = trackScreen.trackMap();
-                    if (m != null) m.update(track.track(), track.timer(), track.lat(), track.lon(), track.hasPosition());
-                    trackScreen.refresh();
-                }
+                if (trackScreen.getVisibility() == View.VISIBLE) trackScreen.refresh();
                 if (editPanel.getVisibility() == View.VISIBLE) syncTrackPanel();
             }
 
@@ -1045,12 +1041,6 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             public void onAddPoint() {
                 trackScreen.showMessage(track.addPointHere(), 3000);
             }
-        });
-        SegmentedControl view = findViewById(R.id.seg_track_view);
-        view.setOptions("TRACK SHAPE", "MAP");
-        view.setOnSelectListener(i -> {
-            prefs.edit().putInt(TrackMode.PREF_VIEW, i).apply();
-            applyTrackView();
         });
         findViewById(R.id.btn_track_point).setOnClickListener(v -> toast(track.addPointHere()));
         findViewById(R.id.btn_track_clear_points).setOnClickListener(v -> {
@@ -1096,7 +1086,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         trackScreen.setVisibility(on ? View.VISIBLE : View.GONE);
         applyTrackView();
         if (on && lastFix != null && !lastFix.network) {
-            track.update(lastFix.lat, lastFix.lon, lastFix.speedKmh, lastFix.bearing, lastFix.elapsedMs);
+            trackFix(lastFix.lat, lastFix.lon, lastFix.speedKmh, lastFix.bearing, lastFix.elapsedMs);
         }
         if (!on && best != null) {
             toast(laps + (laps == 1 ? " lap" : " laps") + ", best " + TrackMode.format(best.ms));
@@ -1104,15 +1094,19 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         syncTrackPanel();
     }
 
-    /** Track shape on black, or the real map, in the middle of the track screen. */
+    /** A position for track mode: the lap timer and the 3D map. */
+    private void trackFix(double lat, double lon, double kmh, double brg, long t) {
+        track.update(lat, lon, kmh, brg, t);
+        TrackMap m = trackScreen.trackMap();
+        if (m != null && track.isOn()) m.onFix(track.track(), lat, lon, brg, kmh, t);
+    }
+
+    /** The 3D map in the middle of the track screen, while track mode is on. */
     private void applyTrackView() {
-        boolean want = track.isOn() && prefs.getInt(TrackMode.PREF_VIEW, 1) == 1;
+        boolean want = track.isOn();
         TrackMap m = trackScreen.trackMap();
         if (want && m == null) {
-            m = new TrackMap(this, readAsset("hud_style.json"));
-            trackScreen.setTrackMap(m);
-            final TrackMap mm = m;
-            ui.postDelayed(() -> mm.update(track.track(), track.timer(), track.lat(), track.lon(), track.hasPosition()), 800);
+            trackScreen.setTrackMap(new TrackMap(this, readAsset("hud_style.json")));
         } else if (!want && m != null) {
             trackScreen.setTrackMap(null);
             m.destroy();
@@ -1131,7 +1125,6 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         Track t = track.track();
         boolean sprint = track.sprint();
         ((SegmentedControl) findViewById(R.id.seg_track_type)).setSelectedIndex(sprint ? 1 : 0);
-        ((SegmentedControl) findViewById(R.id.seg_track_view)).setSelectedIndex(prefs.getInt(TrackMode.PREF_VIEW, 1));
         findViewById(R.id.btn_track_clear_points).setVisibility(t != null && !t.points.isEmpty() ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.btn_track_point)).setText(t == null ? "Add point here"
                 : "Add point " + Track.letter(t.points.size() + 1) + " here");
@@ -1232,12 +1225,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             case "clearpoints":
                 track.clearPoints();
                 return "Points cleared.";
-            case "map":
-            case "shape":
-                prefs.edit().putInt(TrackMode.PREF_VIEW, action.equals("map") ? 1 : 0).apply();
-                applyTrackView();
-                syncTrackPanel();
-                return null;
+
             case "best": {
                 Track t = track.track();
                 LapTimer.Lap last = track.timer().lastLap();
@@ -1258,7 +1246,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         trackSim = new TrackSim(lat, lon, hdg, new TrackSim.Host() {
             @Override
             public void onSimFix(double la, double lo, double kmh, double brg, long t) {
-                track.update(la, lo, kmh, brg, t);
+                trackFix(la, lo, kmh, brg, t);
                 // First lap: points B and C, so the loop is A-B-C-A (A to B: A-B, then the finish C).
                 Track tr = track.track();
                 if (tr != null && track.timer().running() && track.timer().laps().isEmpty()) {
@@ -2008,7 +1996,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         else showSpeed(fix.speedKmh);
         // Track mode times laps from real GPS only (not Wi-Fi positions, the test drive or the lap simulation).
         if (!fix.network && !test && trackSim == null) {
-            track.update(fix.lat, fix.lon, fix.speedKmh, fix.bearing, fix.elapsedMs);
+            trackFix(fix.lat, fix.lon, fix.speedKmh, fix.bearing, fix.elapsedMs);
         }
 
         Route snapRoute = null; // set when the car is on the route: the map then predicts along the road
