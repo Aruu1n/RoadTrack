@@ -1,5 +1,10 @@
 package com.roadtrack.hud.civvy;
 
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
@@ -20,6 +25,41 @@ public final class CivvyListener extends NotificationListenerService {
     @Override
     public void onListenerDisconnected() {
         live = null;
+        // Android can drop the connection (memory, MIUI battery saving): ask for it back.
+        try {
+            requestRebind(new ComponentName(this, CivvyListener.class));
+        } catch (RuntimeException ignored) {
+            // access was turned off
+        }
+    }
+
+    /** True while Android is actually sending notifications to RoadTrack. */
+    public static boolean connected() {
+        return live != null;
+    }
+
+    /**
+     * After an app update (and sometimes after a while on MIUI) Android leaves the listener
+     * unbound even though "Notification access" is still on, so no notification arrives until
+     * access is toggled or the phone restarts. If that's the case, ask Android to reconnect;
+     * if it still hasn't a few seconds later, briefly disable and re-enable the listener,
+     * which makes the system bind it again.
+     */
+    public static void ensureConnected(Context ctx) {
+        final Context app = ctx.getApplicationContext();
+        if (live != null || !Civvy.hasAccess(app)) return;
+        final ComponentName me = new ComponentName(app, CivvyListener.class);
+        try {
+            requestRebind(me);
+        } catch (RuntimeException ignored) {
+            // not allowed right now; the toggle below still works
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (live != null || !Civvy.hasAccess(app)) return;
+            PackageManager pm = app.getPackageManager();
+            pm.setComponentEnabledSetting(me, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(me, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
+        }, 4000);
     }
 
     @Override

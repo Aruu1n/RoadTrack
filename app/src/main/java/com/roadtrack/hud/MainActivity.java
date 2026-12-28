@@ -719,6 +719,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         mapPicker.onResume();
         hideSystemBars();
         updateCivvyAccess(); // back from the phone's settings
+        com.roadtrack.hud.civvy.CivvyListener.ensureConnected(this); // reconnect after an app update
         if (nowPlaying != null && musicMode() != MUSIC_OFF) startNowPlaying(); // access may have just been allowed
         civvy.setForeground(true);
     }
