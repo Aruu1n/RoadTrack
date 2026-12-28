@@ -68,7 +68,10 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status);
     - track mode: "track mode", "set start line", "add point", "set finish line",
-      "best lap", "reset laps", "clear points", "exit track".
+      "best lap", "reset laps", "clear points", "mute", "unmute", "exit track".
+  - **Mute:** tap the speaker by the lap time, use the sidebar switch, or say "Hey Civvy,
+    mute". Lap callouts, directions and read-outs go quiet while track mode is on; answers
+    to "Hey Civvy" still speak. It stays muted next time until you unmute.
 - **Track mode:** a lap timer on a track you make from the road. Tap the flag at the top of
   the sidebar.
   - **Circuit:** set start point A where you are. On the first lap, add points B, C… as you

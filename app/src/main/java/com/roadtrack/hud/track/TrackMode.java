@@ -34,6 +34,8 @@ public final class TrackMode implements LapTimer.Listener {
     public static final String PREF_CURRENT = "track_current";
     public static final String PREF_SPRINT = "track_sprint";
     public static final String PREF_CALLOUTS = "track_callouts";
+    /** Track mode muted: no lap callouts, directions or read-outs (answers to you still speak). */
+    public static final String PREF_MUTE = "track_mute";
 
     private static final int MAX_TRACKS = 12;
     /** Coming back within this distance of a saved track's start line loads it. */

@@ -46,9 +46,11 @@ public class TrackScreen extends FrameLayout {
         void onSetFinish();
 
         void onAddPoint();
+
+        void onMute();
     }
 
-    private static final int ACT_START = 0, ACT_FINISH = 1, ACT_POINT = 2;
+    private static final int ACT_START = 0, ACT_FINISH = 1, ACT_POINT = 2, ACT_MUTE = 3;
     private static final int WHITE = 0xFFF2F5F7, GREY = 0xFF8A9199, DIM = 0xFF5F666E, LINE = 0xFF262B31;
     private static final int BLUE = 0xFF2F80FF, GREEN = 0xFF30D158, RED = 0xFFFF453A;
     private static final int PURPLE = 0xFFBF5AF2, YELLOW = 0xFFFFD60A;
@@ -66,8 +68,9 @@ public class TrackScreen extends FrameLayout {
     private final Path path = new Path();
     private final RectF r = new RectF();
     private final RectF mapRect = new RectF(), miniRect = new RectF(), progRect = new RectF();
-    private final RectF[] btn = {new RectF(), new RectF()};
-    private final int[] btnAct = new int[2];
+    private final RectF[] btn = {new RectF(), new RectF(), new RectF()};
+    private final int[] btnAct = new int[3];
+    private boolean muted;
     private int btnCount, btnDown = -1;
 
     private TrackMode mode;
@@ -149,6 +152,11 @@ public class TrackScreen extends FrameLayout {
         simClock = c;
         clock = c == null ? SystemClock::elapsedRealtime : c;
         if (trackMap != null) trackMap.setClock(c);
+    }
+
+    public void setMuted(boolean on) {
+        muted = on;
+        invalidate();
     }
 
     /** Darkens the screen (it stays opaque) while the see-through sidebar is over it. */
@@ -276,7 +284,10 @@ public class TrackScreen extends FrameLayout {
     @Override
     protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c); // the 3D map
-        if (mode != null) drawOverMap(c, getHeight(), mode.track(), mode.timer());
+        if (mode != null) {
+            drawOverMap(c, getHeight(), mode.track(), mode.timer());
+            drawMute(c, getWidth(), getHeight());
+        }
         if (dimmed) c.drawColor(0xD9000000);
     }
 
@@ -465,6 +476,46 @@ public class TrackScreen extends FrameLayout {
             message(c, h, "Start line marked. Drive off through it.");
         }
         if (message != null && SystemClock.elapsedRealtime() < messageUntil) message(c, h, message);
+    }
+
+    /** Speaker button by the lap time: tap to mute or unmute track mode. */
+    private void drawMute(Canvas c, float w, float h) {
+        if (btnCount >= btn.length) return;
+        int i = btnCount++;
+        btnAct[i] = ACT_MUTE;
+        float cx = w * 0.352f, cy = h * 0.098f, rad = h * 0.05f;
+        btn[i].set(cx - rad * 1.5f, cy - rad * 1.5f, cx + rad * 1.5f, cy + rad * 1.5f); // easy to hit
+        int col = muted ? RED : GREY;
+        fill.setColor(btnDown == i ? 0xFF1A1F25 : muted ? 0xFF1E0B0A : BOX_FILL);
+        c.drawCircle(cx, cy, rad, fill);
+        stroke.setColor(muted ? 0xFF5A2320 : BOX_EDGE);
+        stroke.setStrokeWidth(Math.max(2f, h * 0.003f));
+        c.drawCircle(cx, cy, rad, stroke);
+        // Speaker.
+        float s = rad * 0.42f, x0 = cx - rad * 0.38f;
+        path.reset();
+        path.moveTo(x0 - s * 0.55f, cy - s * 0.38f);
+        path.lineTo(x0, cy - s * 0.38f);
+        path.lineTo(x0 + s * 0.65f, cy - s);
+        path.lineTo(x0 + s * 0.65f, cy + s);
+        path.lineTo(x0, cy + s * 0.38f);
+        path.lineTo(x0 - s * 0.55f, cy + s * 0.38f);
+        path.close();
+        fill.setColor(col);
+        c.drawPath(path, fill);
+        stroke.setColor(col);
+        stroke.setStrokeWidth(h * 0.005f);
+        float ax = x0 + s * 1.05f;
+        if (muted) {
+            float k = s * 0.42f, mx = ax + k * 1.1f;
+            c.drawLine(mx - k, cy - k, mx + k, cy + k, stroke);
+            c.drawLine(mx - k, cy + k, mx + k, cy - k, stroke);
+        } else {
+            r.set(ax - s * 0.55f, cy - s * 0.55f, ax + s * 0.55f, cy + s * 0.55f);
+            c.drawArc(r, -45, 90, false, stroke);
+            r.set(ax - s * 1.1f, cy - s * 1.1f, ax + s * 1.1f, cy + s * 1.1f);
+            c.drawArc(r, -45, 90, false, stroke);
+        }
     }
 
     private void message(Canvas c, float h, String text) {
@@ -722,6 +773,7 @@ public class TrackScreen extends FrameLayout {
                     int a = btnAct[hit];
                     if (a == ACT_START) actions.onSetStart();
                     else if (a == ACT_FINISH) actions.onSetFinish();
+                    else if (a == ACT_MUTE) actions.onMute();
                     else actions.onAddPoint();
                 }
                 btnDown = -1;

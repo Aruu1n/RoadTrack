@@ -327,6 +327,14 @@
                         android:text="New session (clear laps)" />
 
                     <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Mute track mode" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_track_mute"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/PanelSwitchRow">
                         <TextView style="@style/PanelSwitchLabel" android:text="Lap callouts" />
                         <com.roadtrack.hud.ui.ToggleSwitch
                             android:id="@+id/toggle_track_voice"

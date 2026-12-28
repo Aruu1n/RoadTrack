@@ -320,8 +320,32 @@ public final class Civvy {
         if (r != null) r.run();
     }
 
+    private boolean quiet;
+    private long spokenOkUntil;
+
+    /**
+     * Muted (track mode): nothing is said on its own (directions, read-outs, callouts), only
+     * answers to what you just asked. Also stops what is being said now.
+     */
+    public void setQuiet(boolean on) {
+        if (quiet == on) return;
+        quiet = on;
+        if (on) hush();
+    }
+
+    public boolean quiet() {
+        return quiet;
+    }
+
+    private boolean muted(Runnable after) {
+        if (!quiet || SystemClock.elapsedRealtime() < spokenOkUntil) return false;
+        if (after != null) ui.post(after);
+        return true;
+    }
+
     /** Says a line after what is already queued. */
     private void say(String text, boolean cache, Runnable after) {
+        if (muted(after)) return;
         String t = speakable(text);
         if (t.isEmpty()) { // nothing but emoji
             if (after != null) ui.post(after);
@@ -333,6 +357,7 @@ public final class Civvy {
 
     /** Says a line before anything else waiting (directions can't wait). */
     private void sayFirst(String text, Runnable after) {
+        if (muted(after)) return;
         queue.addFirst(new Line(speakable(text), false, after));
         pump();
     }
@@ -1173,7 +1198,10 @@ public final class Civvy {
 
     /** Runs a command; false if it wasn't understood. */
     private boolean command(String c) {
+        spokenOkUntil = SystemClock.elapsedRealtime() + 20_000; // answers to you speak even when muted
         if (has(c, "thank", "thanks", "cancel", "never mind")) return true;
+        if (has(c, "unmute", "un mute", "sound on", "voice on")) return track("unmute");
+        if (has(c, "mute")) return track("mute");
         // Track mode (before music, where "track" means a song).
         if (has(c, "start line", "set start", "mark start", "set the start")) return track("start");
         if (has(c, "finish line", "set finish", "mark finish", "set the finish")) return track("finish");

@@ -1023,7 +1023,9 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
             @Override
             public void sayLap(String text) {
-                if (prefs.getBoolean(TrackMode.PREF_CALLOUTS, true)) civvy.sayLap(text);
+                if (prefs.getBoolean(TrackMode.PREF_CALLOUTS, true) && !prefs.getBoolean(TrackMode.PREF_MUTE, false)) {
+                    civvy.sayLap(text);
+                }
             }
         });
         trackScreen.bind(track, new TrackScreen.Actions() {
@@ -1040,6 +1042,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             @Override
             public void onAddPoint() {
                 trackScreen.showMessage(track.addPointHere(), 3000);
+            }
+
+            @Override
+            public void onMute() {
+                setTrackMute(!prefs.getBoolean(TrackMode.PREF_MUTE, false));
             }
         });
         findViewById(R.id.btn_track_point).setOnClickListener(v -> toast(track.addPointHere()));
@@ -1074,6 +1081,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         ToggleSwitch voice = findViewById(R.id.toggle_track_voice);
         voice.setChecked(prefs.getBoolean(TrackMode.PREF_CALLOUTS, true), false);
         voice.setOnCheckedChangeListener(on -> prefs.edit().putBoolean(TrackMode.PREF_CALLOUTS, on).apply());
+        ToggleSwitch mute = findViewById(R.id.toggle_track_mute);
+        mute.setChecked(prefs.getBoolean(TrackMode.PREF_MUTE, false), false);
+        mute.setOnCheckedChangeListener(on -> {
+            if (on != prefs.getBoolean(TrackMode.PREF_MUTE, false)) setTrackMute(on);
+        });
         if (prefs.getBoolean(TrackMode.PREF_ON, false)) setTrackMode(true);
     }
 
@@ -1084,6 +1096,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         int laps = track.timer().laps().size();
         track.setOn(on);
         trackScreen.setVisibility(on ? View.VISIBLE : View.GONE);
+        applyTrackMute();
         applyTrackView();
         if (on && lastFix != null && !lastFix.network) {
             trackFix(lastFix.lat, lastFix.lon, lastFix.speedKmh, lastFix.bearing, lastFix.elapsedMs);
@@ -1092,6 +1105,21 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             toast(laps + (laps == 1 ? " lap" : " laps") + ", best " + TrackMode.format(best.ms));
         }
         syncTrackPanel();
+    }
+
+    /** Mutes or unmutes track mode (kept for next time). */
+    private void setTrackMute(boolean on) {
+        prefs.edit().putBoolean(TrackMode.PREF_MUTE, on).apply();
+        applyTrackMute();
+        trackScreen.showMessage(on ? "Muted. Answers to \"Hey Civvy\" still speak." : "Sound on.", 2500);
+        ToggleSwitch t = findViewById(R.id.toggle_track_mute);
+        if (t != null) t.setChecked(on, true);
+    }
+
+    private void applyTrackMute() {
+        boolean m = prefs.getBoolean(TrackMode.PREF_MUTE, false);
+        trackScreen.setMuted(m);
+        if (civvy != null) civvy.setQuiet(m && track.isOn());
     }
 
     /** A position for track mode: the lap timer and the 3D map. */
@@ -1217,6 +1245,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             case "reset":
                 track.resetLaps();
                 return "Laps cleared.";
+            case "mute":
+            case "unmute":
+                if (!track.isOn()) return "Mute is for track mode.";
+                setTrackMute(action.equals("mute"));
+                return action.equals("mute") ? "Muted." : "Sound on.";
             case "point": {
                 String m = track.addPointHere();
                 trackScreen.showMessage(m, 3000);
