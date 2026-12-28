@@ -687,6 +687,14 @@
                             android:layout_height="wrap_content" />
                     </LinearLayout>
 
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Gmail" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_gmail"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
                     <TextView style="@style/PanelSliderLabel" android:layout_marginTop="10dp" android:layout_marginBottom="6dp" android:text="Only these people" />
                     <EditText
                         android:id="@+id/civvy_people"

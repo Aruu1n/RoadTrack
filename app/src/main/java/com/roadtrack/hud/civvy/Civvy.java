@@ -82,6 +82,7 @@ public final class Civvy {
             {"telegram", "Telegram", "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"},
             {"viber", "Viber", "com.viber.voip"},
             {"instagram", "Instagram", "com.instagram.android"},
+            {"gmail", "Gmail", "com.google.android.gm"},
     };
 
     private static final long DEDUP_MS = 10 * 60_000L;     // same words again within 10 min: ignore
@@ -440,6 +441,11 @@ public final class Civvy {
             CharSequence t = x.getCharSequence(Notification.EXTRA_TEXT);
             if (t != null) text = t.toString();
         }
+        if ("Gmail".equals(appLabel)) {
+            // Gmail: title is the sender, text is the subject, big text is subject + first lines.
+            CharSequence big = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
+            if (big != null && (text == null || big.length() > text.length())) text = big.toString();
+        }
         if (sender == null || text == null || text.trim().isEmpty()) return null;
 
         Incoming m = new Incoming();
@@ -465,6 +471,8 @@ public final class Civvy {
 
     private static String cleanName(String s) {
         s = s.trim();
+        // A bare address ("maria.santos@example.com") is said as "maria santos".
+        if (s.matches("\\S+@\\S+")) s = s.substring(0, s.indexOf('@')).replaceAll("[._+-]+", " ").trim();
         int colon = s.indexOf(':');
         if (colon > 0 && colon < s.length() - 1) s = s.substring(0, colon).trim();
         s = s.replaceAll("\\s*\\(\\d+.*\\)$", ""); // "Maria (2 messages)" -> "Maria"

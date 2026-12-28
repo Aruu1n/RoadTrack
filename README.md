@@ -20,8 +20,8 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
 - **Presets:** MINE (your layout), ALL, FOCUS (big map and time), MAP only, SPEED only.
 - **Civvy (offline voice):**
   - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
-  - chat message announcements that stay discreet: "Maria, on Messenger. A question.",
-    or "…Read it?";
+  - message announcements that stay discreet (Messenger, WhatsApp, Messages, Telegram, Viber,
+    Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?";
   - voice commands after "Hey Civvy":
     - music: next song, previous, pause, play, volume up / down;
     - messages: "what is the notification", read it, quiet;
