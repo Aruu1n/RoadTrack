@@ -369,8 +369,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         super.onStart();
         mapView.onStart();
         mapPicker.onStart();
-        if (prefs.getBoolean(PREF_DISCLAIMER, false)) startGpsOrAskPermission();
-        else showDisclaimer();
+        // The safety notice comes up every time RoadTrack is opened or brought back.
+        showDisclaimer();
         ui.post(clockTick);
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
@@ -1058,7 +1058,6 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     // ------------------------------------------------------------------ disclaimer
 
-    private static final String PREF_DISCLAIMER = "disclaimer_ok_v1";
     private View disclaimer;
 
     static final String DISCLAIMER_TEXT =
@@ -1090,56 +1089,17 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         return sb;
     }
 
-    /** Shown once, at first start, before RoadTrack asks for location. Never mirrored. */
+    /** Shown every time the app comes on screen, before RoadTrack uses location. Never mirrored. */
     private void showDisclaimer() {
         if (disclaimer != null) return;
-        float d = getResources().getDisplayMetrics().density;
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.setBackgroundColor(0xFF000000);
-        scroll.setClickable(true); // nothing behind it reacts to touches
-        scroll.setFillViewport(true);
-        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
-        col.setOrientation(android.widget.LinearLayout.VERTICAL);
-        col.setGravity(android.view.Gravity.CENTER);
-        int pad = (int) (24 * d);
-        col.setPadding(pad, pad, pad, pad);
-
-        TextView title = new TextView(this);
-        title.setText("BEFORE YOU DRIVE");
-        title.setTextColor(0xFFE8EAED);
-        title.setTextSize(15);
-        title.setLetterSpacing(0.16f);
-        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        int textW = (int) Math.min(560 * d, getResources().getDisplayMetrics().widthPixels - 2 * pad);
-        col.addView(title, new android.widget.LinearLayout.LayoutParams(
-                textW, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        TextView body = new TextView(this);
-        body.setText(disclaimerText(d));
-        body.setTextColor(0xFFA0A6AD);
-        body.setTextSize(13);
-        body.setLineSpacing(2 * d, 1f);
-        android.widget.LinearLayout.LayoutParams bodyLp = new android.widget.LinearLayout.LayoutParams(
-                textW, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        bodyLp.topMargin = (int) (16 * d);
-        bodyLp.bottomMargin = (int) (20 * d);
-        col.addView(body, bodyLp);
-
-        TextView ok = new TextView(this, null, 0, R.style.PanelDoneButton);
-        ok.setText("I UNDERSTAND");
-        android.widget.LinearLayout.LayoutParams okLp = new android.widget.LinearLayout.LayoutParams(
-                (int) (240 * d), (int) (46 * d));
-        col.addView(ok, okLp);
-        ok.setOnClickListener(v -> {
-            prefs.edit().putBoolean(PREF_DISCLAIMER, true).apply();
-            ((android.view.ViewGroup) disclaimer.getParent()).removeView(disclaimer);
+        disclaimer = getLayoutInflater().inflate(R.layout.disclaimer, null);
+        disclaimer.findViewById(R.id.disclaimer_ok).setOnClickListener(v -> {
+            View gone = disclaimer;
             disclaimer = null;
+            gone.animate().alpha(0f).setDuration(200)
+                    .withEndAction(() -> ((android.view.ViewGroup) gone.getParent()).removeView(gone)).start();
             startGpsOrAskPermission();
         });
-
-        scroll.addView(col, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        disclaimer = scroll;
         // Added beside the HUD, not inside it, so mirror modes never flip the text.
         addContentView(disclaimer, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
