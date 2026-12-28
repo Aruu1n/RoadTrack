@@ -1203,6 +1203,13 @@ public final class Civvy {
         if (has(c, "unmute", "un mute", "sound on", "voice on")) return track("unmute");
         if (has(c, "mute")) return track("mute");
         // Track mode (before music, where "track" means a song).
+        if (has(c, "i understand", "understood")) return track("accept");
+        // Timing by hand, before "lap timer" below turns track mode on or off.
+        if (has(c, "start lap", "start the lap", "start timer", "start the timer", "start run")) return track("lapstart");
+        if (has(c, "next lap", "new lap")) return track("lapnext");
+        if (has(c, "stop lap", "stop the lap", "end lap", "end the lap", "stop timer", "stop the timer",
+                "finish lap", "end run", "stop run")) return track("lapstop");
+        if (has(c, "cancel lap", "discard lap", "cancel the lap")) return track("lapcancel");
         if (has(c, "start line", "set start", "mark start", "set the start")) return track("start");
         if (has(c, "finish line", "set finish", "mark finish", "set the finish")) return track("finish");
         if (has(c, "track mode", "lap mode", "lap timer", "race mode")) {

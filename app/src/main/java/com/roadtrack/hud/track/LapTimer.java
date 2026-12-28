@@ -33,6 +33,8 @@ public final class LapTimer {
         public long deltaMs;                       // this lap minus the best lap before it
         public boolean best;
         public boolean learned;                    // this lap taught the track's shape
+        public boolean manual;                     // started or ended by hand (a button or voice), not at the line
+        public boolean partial;                    // by hand and well short of (or past) a full lap: no records
     }
 
     /** Half the width of a line: crossing it up to this far from its point counts. */
@@ -85,6 +87,34 @@ public final class LapTimer {
         laps.clear();
         havePrev = false;
         clearLap(0);
+    }
+
+    /** A lap shorter than this can't be ended by hand (a double tap). */
+    private static final long MIN_MANUAL_MS = 3000;
+    private boolean byHand;
+
+    /** Starts a lap now, by hand, when crossing the line didn't. False if one is already going. */
+    public boolean manualStart(long t) {
+        if (track == null || running) return false;
+        startLap(t);
+        byHand = true;
+        return true;
+    }
+
+    /**
+     * Ends the lap now, by hand, when crossing the line didn't, and counts it.
+     * @param next start the next lap straight away (a circuit, at the line)
+     * @return the lap, or null if none was going or it had only just started
+     */
+    public Lap manualEnd(long t, boolean next) {
+        if (track == null || !running || t - lapStart < MIN_MANUAL_MS) return null;
+        byHand = true;
+        Lap lap = finishLap(t);
+        if (next) {
+            startLap(t);
+            byHand = true;
+        }
+        return lap;
     }
 
     /** Stops the lap in progress without counting it (e.g. a line was moved). */
@@ -145,7 +175,7 @@ public final class LapTimer {
     /** Best lap of this session, or null. */
     public Lap sessionBest() {
         Lap b = null;
-        for (Lap l : laps) if (b == null || l.ms < b.ms) b = l;
+        for (Lap l : laps) if (!l.partial && (b == null || l.ms < b.ms)) b = l;
         return b;
     }
 
@@ -247,6 +277,7 @@ public final class LapTimer {
 
     private void startLap(long t) {
         clearLap(t);
+        byHand = false;
         running = true;
         traceD.add(0f);
         traceT.add(0);
@@ -425,9 +456,13 @@ public final class LapTimer {
         } else if (!track.points.isEmpty()) {
             System.arraycopy(cur, 0, lap.sectors, 0, Math.min(sector, n)); // the ones timed
         }
-        lap.hasDelta = track.bestMs > 0;
+        lap.manual = byHand;
+        // A lap timed by hand only counts for records if it covered about the whole track.
+        lap.partial = byHand && track.lengthM > 0
+                && Math.abs(lapDist - track.lengthM) > Math.max(60, track.lengthM * 0.12);
+        lap.hasDelta = track.bestMs > 0 && !lap.partial;
         lap.deltaMs = lap.hasDelta ? lap.ms - track.bestMs : 0;
-        lap.best = track.bestMs <= 0 || lap.ms < track.bestMs;
+        lap.best = !lap.partial && (track.bestMs <= 0 || lap.ms < track.bestMs);
 
         if (!track.hasOutline() && path.size() >= 4) {
             double[] o = new double[path.size() * 2];
@@ -451,7 +486,7 @@ public final class LapTimer {
             }
         }
         if (track.bestSector.length != n) track.bestSector = new long[n];
-        for (int k = 0; k < n; k++) {
+        for (int k = 0; k < n && !lap.partial; k++) {
             if (lap.sectors[k] > 0 && (track.bestSector[k] <= 0 || lap.sectors[k] < track.bestSector[k])) {
                 track.bestSector[k] = lap.sectors[k];
             }

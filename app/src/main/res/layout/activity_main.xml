@@ -321,6 +321,18 @@
                         android:text="Clear sectors" />
 
                     <TextView
+                        android:id="@+id/btn_track_lap_hand"
+                        style="@style/PanelRowButton"
+                        android:drawableStart="@drawable/ic_flag"
+                        android:text="Start lap now" />
+
+                    <TextView
+                        android:id="@+id/btn_track_lap_cancel"
+                        style="@style/PanelRowButton"
+                        android:drawableStart="@drawable/ic_end_route"
+                        android:text="Cancel this lap" />
+
+                    <TextView
                         android:id="@+id/btn_track_reset"
                         style="@style/PanelRowButton"
                         android:drawableStart="@drawable/ic_reset"

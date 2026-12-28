@@ -68,14 +68,23 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status);
     - track mode: "track mode", "set start line", "add sector", "set finish line",
-      "best lap", "reset laps", "clear sectors", "mute", "unmute", "exit track".
+      "best lap", "reset laps", "clear sectors", "mute", "unmute", "exit track", "start lap",
+      "next lap", "stop lap", "cancel lap", and "I understand" for the track mode warning.
   - **Mute:** tap the speaker by the lap time, use the sidebar switch, or say "Hey Civvy,
     mute". Lap callouts, directions and read-outs go quiet while track mode is on; answers
     to "Hey Civvy" still speak. It stays muted next time until you unmute.
 - **Track mode:** a lap timer on a track you make from the road. Tap the flag at the top of
   the sidebar.
+  - **Warning first:** every time you turn track mode on, a warning comes up: closed courses
+    and private land only, never public roads; set it up while parked; mount the phone firmly;
+    GPS times are estimates. Tap I UNDERSTAND (or say "I understand") to go on.
   - **Circuit:** set start A where you are and drive a lap back to A. Every time you cross A
     in the same direction is a lap.
+  - **Timing by hand:** if crossing the line doesn't start or stop the timer (weak GPS, a
+    line set a bit off), use START LAP, NEXT LAP or STOP at the bottom of the map, the
+    sidebar buttons, or say "start lap" / "next lap" / "stop lap" / "cancel lap". These laps
+    are marked HAND. One that didn't cover about the whole track is marked PART and doesn't
+    count for best laps, gaps or sector records.
   - **Sectors:** "Add sector on map" in the sidebar opens the movable map, like picking a
     destination, with your track in blue. Press and hold on the track to place sector B,
     C… (it snaps onto the track), then ADD SECTOR. A, B, C and back to A is three sectors,

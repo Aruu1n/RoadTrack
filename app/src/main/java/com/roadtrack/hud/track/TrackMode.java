@@ -54,6 +54,46 @@ public final class TrackMode implements LapTimer.Listener {
     private double pendLat, pendLon;
     private double lat = Double.NaN, lon = Double.NaN, kmh, bearing = Double.NaN;
     private long lastLapShownUntil;
+    private java.util.function.LongSupplier clock = android.os.SystemClock::elapsedRealtime;
+
+    /** The clock lap times use (the lap simulation runs its own). Null = real time. */
+    public void setClock(java.util.function.LongSupplier c) {
+        clock = c == null ? android.os.SystemClock::elapsedRealtime : c;
+    }
+
+    // ------------------------------------------------------------ timing by hand
+
+    /** Starts the timer now, for when crossing the line didn't. */
+    public String manualStart() {
+        Track t = track();
+        if (t == null || !hasStart()) return "Set the start line first.";
+        if (timer.running()) return (t.sprint ? "Run " : "Lap ") + timer.lapNumber() + " is already running.";
+        timer.manualStart(clock.getAsLong());
+        host.onTrackChanged();
+        return t.sprint ? "Run started." : "Lap started.";
+    }
+
+    /**
+     * Ends the lap now and counts it, for when crossing the line didn't.
+     * @param next a circuit: start the next lap straight away (you're at the line)
+     */
+    public String manualEnd(boolean next) {
+        Track t = track();
+        if (t == null || !timer.running()) return "No lap is running.";
+        boolean go = next && !t.sprint;
+        LapTimer.Lap lap = timer.manualEnd(clock.getAsLong(), go);
+        if (lap == null) return "That lap only just started.";
+        host.onTrackChanged();
+        return null; // the lap callout says the time
+    }
+
+    /** Throws the lap in progress away. */
+    public String cancelLap() {
+        if (!timer.running()) return "No lap is running.";
+        timer.abortLap();
+        host.onTrackChanged();
+        return "Lap cancelled.";
+    }
 
     public TrackMode(SharedPreferences prefs, Host host) {
         this.prefs = prefs;
@@ -388,6 +428,8 @@ public final class TrackMode implements LapTimer.Listener {
         StringBuilder s = new StringBuilder();
         s.append(sprint ? "Run " : "Lap ").append(lap.number).append(". ").append(speak(lap.ms)).append('.');
         if (lap.learned && !sprint) s.append(" Track learned.");
+        if (lap.partial) s.append(" Part lap, not counted.");
+        else if (lap.manual) s.append(" Timed by hand.");
         if (lap.best && lap.hasDelta) s.append(sprint ? " Best run, " : " Best lap, ").append(speakGap(-lap.deltaMs)).append(" faster.");
         else if (lap.hasDelta) s.append(' ').append(speakGap(lap.deltaMs)).append(" slower.");
         host.sayLap(s.toString());

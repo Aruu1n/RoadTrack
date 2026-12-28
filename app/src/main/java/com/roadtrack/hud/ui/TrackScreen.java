@@ -48,9 +48,15 @@ public class TrackScreen extends FrameLayout {
         void onAddPoint();
 
         void onMute();
+
+        void onManualStart();
+
+        void onManualLap();
+
+        void onManualStop();
     }
 
-    private static final int ACT_START = 0, ACT_FINISH = 1, ACT_POINT = 2, ACT_MUTE = 3;
+    private static final int ACT_START = 0, ACT_FINISH = 1, ACT_POINT = 2, ACT_MUTE = 3, ACT_GO = 4, ACT_LAP = 5, ACT_STOP = 6;
     private static final int WHITE = 0xFFF2F5F7, GREY = 0xFF8A9199, DIM = 0xFF5F666E, LINE = 0xFF262B31;
     private static final int BLUE = 0xFF2F80FF, GREEN = 0xFF30D158, RED = 0xFFFF453A;
     private static final int PURPLE = 0xFFBF5AF2, YELLOW = 0xFFFFD60A;
@@ -68,8 +74,8 @@ public class TrackScreen extends FrameLayout {
     private final Path path = new Path();
     private final RectF r = new RectF();
     private final RectF mapRect = new RectF(), miniRect = new RectF(), progRect = new RectF();
-    private final RectF[] btn = {new RectF(), new RectF(), new RectF()};
-    private final int[] btnAct = new int[3];
+    private final RectF[] btn = {new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF()};
+    private final int[] btnAct = new int[6];
     private boolean muted;
     private int btnCount, btnDown = -1;
 
@@ -475,6 +481,20 @@ public class TrackScreen extends FrameLayout {
         } else if (mode.pendingStart()) {
             message(c, h, "Start line marked. Drive off through it.");
         }
+        // Timing by hand, for when the line didn't start or stop the lap.
+        if (track != null && mode.hasStart()) {
+            float by = mapRect.bottom - mapRect.height() * 0.085f;
+            String unit = track.sprint ? "RUN" : "LAP";
+            if (!timer.running()) {
+                drawButton(c, cx, by, h, "START " + unit, GREY, ACT_GO);
+            } else if (track.sprint) {
+                if (track.hasFinish) drawButton(c, cx, by, h, "STOP RUN", GREY, ACT_STOP);
+            } else {
+                float dx = mapRect.width() * 0.2f;
+                drawButton(c, cx - dx, by, h, "NEXT LAP", GREY, ACT_LAP);
+                drawButton(c, cx + dx, by, h, "STOP", GREY, ACT_STOP);
+            }
+        }
         if (message != null && SystemClock.elapsedRealtime() < messageUntil) message(c, h, message);
     }
 
@@ -734,6 +754,12 @@ public class TrackScreen extends FrameLayout {
             c.drawText(String.valueOf(lp.number), x, y, val);
             val.setColor(lp == sb ? PURPLE : WHITE);
             c.drawText(TrackMode.format(lp.ms), x + h * 0.065f, y, val);
+            if (lp.manual) { // timed by hand
+                cap.setTextSize(h * 0.022f);
+                cap.setColor(DIM);
+                c.drawText(lp.partial ? "PART" : "HAND", x + h * 0.075f + val.measureText(TrackMode.format(lp.ms)), y, cap);
+                cap.setColor(GREY);
+            }
             if (lp.hasDelta) {
                 val.setColor(lp.deltaMs <= 0 ? GREEN : RED);
                 String d = TrackMode.formatGap(lp.deltaMs);
@@ -774,6 +800,9 @@ public class TrackScreen extends FrameLayout {
                     if (a == ACT_START) actions.onSetStart();
                     else if (a == ACT_FINISH) actions.onSetFinish();
                     else if (a == ACT_MUTE) actions.onMute();
+                    else if (a == ACT_GO) actions.onManualStart();
+                    else if (a == ACT_LAP) actions.onManualLap();
+                    else if (a == ACT_STOP) actions.onManualStop();
                     else actions.onAddPoint();
                 }
                 btnDown = -1;

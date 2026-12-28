@@ -1051,6 +1051,23 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             public void onMute() {
                 setTrackMute(!prefs.getBoolean(TrackMode.PREF_MUTE, false));
             }
+
+            @Override
+            public void onManualStart() {
+                trackScreen.showMessage(track.manualStart(), 2000);
+            }
+
+            @Override
+            public void onManualLap() {
+                String m = track.manualEnd(true);
+                if (m != null) trackScreen.showMessage(m, 2500);
+            }
+
+            @Override
+            public void onManualStop() {
+                String m = track.manualEnd(false);
+                if (m != null) trackScreen.showMessage(m, 2500);
+            }
         });
         findViewById(R.id.btn_track_point).setOnClickListener(v -> openSectorPicker());
         findViewById(R.id.btn_track_clear_points).setOnClickListener(v -> {
@@ -1058,8 +1075,17 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             toast("Sectors cleared");
         });
 
-        findViewById(R.id.btn_track).setOnClickListener(v -> setTrackMode(!track.isOn()));
-        findViewById(R.id.btn_track_mode).setOnClickListener(v -> setTrackMode(!track.isOn()));
+        findViewById(R.id.btn_track).setOnClickListener(v -> requestTrackMode(!track.isOn()));
+        findViewById(R.id.btn_track_mode).setOnClickListener(v -> requestTrackMode(!track.isOn()));
+        findViewById(R.id.btn_track_lap_hand).setOnClickListener(v -> {
+            String m = track.timer().running() ? track.manualEnd(!track.sprint()) : track.manualStart();
+            if (m != null) toast(m);
+            syncTrackPanel();
+        });
+        findViewById(R.id.btn_track_lap_cancel).setOnClickListener(v -> {
+            toast(track.cancelLap());
+            syncTrackPanel();
+        });
         SegmentedControl type = findViewById(R.id.seg_track_type);
         type.setOptions("CIRCUIT", "A TO B");
         type.setOnSelectListener(i -> track.setSprint(i == 1));
@@ -1090,6 +1116,35 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             if (on != prefs.getBoolean(TrackMode.PREF_MUTE, false)) setTrackMute(on);
         });
         if (prefs.getBoolean(TrackMode.PREF_ON, false)) setTrackMode(true);
+    }
+
+    private View trackWarning;
+
+    /**
+     * Turning track mode on from the sidebar or by voice: the warning first, every time.
+     * (Restoring it at start-up and the debug simulation go straight to setTrackMode.)
+     */
+    private void requestTrackMode(boolean on) {
+        if (!on || track.isOn()) {
+            setTrackMode(on);
+            return;
+        }
+        if (trackWarning != null) return;
+        trackWarning = getLayoutInflater().inflate(R.layout.track_warning, null);
+        trackWarning.findViewById(R.id.track_warn_ok).setOnClickListener(v -> closeTrackWarning(true));
+        trackWarning.findViewById(R.id.track_warn_cancel).setOnClickListener(v -> closeTrackWarning(false));
+        // Beside the HUD, not inside it, so mirror modes never flip the text.
+        addContentView(trackWarning, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private void closeTrackWarning(boolean accepted) {
+        View gone = trackWarning;
+        if (gone == null) return;
+        trackWarning = null;
+        gone.animate().alpha(0f).setDuration(200)
+                .withEndAction(() -> ((android.view.ViewGroup) gone.getParent()).removeView(gone)).start();
+        if (accepted) setTrackMode(true);
     }
 
     private void setTrackMode(boolean on) {
@@ -1236,6 +1291,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         boolean sprint = track.sprint();
         ((SegmentedControl) findViewById(R.id.seg_track_type)).setSelectedIndex(sprint ? 1 : 0);
         findViewById(R.id.btn_track_clear_points).setVisibility(t != null && !t.points.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean lapOn = track.timer().running();
+        TextView hand = findViewById(R.id.btn_track_lap_hand);
+        hand.setVisibility(track.hasStart() ? View.VISIBLE : View.GONE);
+        hand.setText(lapOn ? (sprint ? "End run now" : "End lap now (next starts)") : (sprint ? "Start run now" : "Start lap now"));
+        findViewById(R.id.btn_track_lap_cancel).setVisibility(lapOn ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.btn_track_point)).setText("Add sector on map");
         ((TextView) findViewById(R.id.track_type_note)).setText(sprint
                 ? "A to B: set start A and the finish, then add sectors B, C\u2026 on the map (hold on the track), or tap SECTOR on screen as you drive."
@@ -1314,8 +1374,23 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 openSectorPicker();
                 return null;
             case "on":
-                setTrackMode(true);
-                return null;
+                if (track.isOn()) return "Track mode is on.";
+                requestTrackMode(true);
+                return "Read the warning on screen, then say: I understand.";
+            case "accept":
+                if (trackWarning == null) return null;
+                closeTrackWarning(true);
+                return "Track mode. Closed courses only.";
+            case "lapstart":
+                if (!track.isOn()) return "Track mode is off.";
+                return track.manualStart();
+            case "lapnext":
+            case "lapstop":
+                if (!track.isOn()) return "Track mode is off.";
+                return track.manualEnd(action.equals("lapnext"));
+            case "lapcancel":
+                if (!track.isOn()) return "Track mode is off.";
+                return track.cancelLap();
             case "off": {
                 LapTimer.Lap b = track.timer().sessionBest();
                 setTrackMode(false);
@@ -1388,11 +1463,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 trackSim = null;
                 track.timer().abortLap(); // the unfinished lap isn't timed on the real clock
                 trackScreen.setClock(null);
+                track.setClock(null);
             }
         });
         double[] line = trackSim.startLine();
         track.setStartAt(line[0], line[1], line[2], sprint);
         trackScreen.setClock(trackSim::now);
+        track.setClock(trackSim::now);
         trackSim.start();
     }
 

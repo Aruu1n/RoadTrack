@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown each time track mode is turned on. Same look as the start-up safety notice. Never mirrored. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:clickable="true"
+    android:fillViewport="true"
+    android:focusable="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="56dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="56dp"
+        android:paddingBottom="24dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.42"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="3dp"
+                android:layout_height="match_parent"
+                android:background="#FF453A" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingEnd="32dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.3"
+                    android:text="TRACK MODE  \u00B7  WARNING"
+                    android:textColor="#FF453A"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="sans-serif-light"
+                    android:lineSpacingMultiplier="0.95"
+                    android:text="Closed courses only.\nNever on public roads."
+                    android:textColor="#F2F5F7"
+                    android:textSize="30sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Racing and timing laps on public roads is illegal in most places and puts other people at risk. You are responsible for where and how you drive."
+                    android:textColor="#80878E"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.58"
+            android:orientation="vertical">
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:textColor="#FF453A" android:text="01" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Use it only on a closed circuit, a track day, or private land with the owner's permission, and follow the venue's rules." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:textColor="#FF453A" android:text="02" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Set the track and sectors while parked. Don't touch the phone while moving: use &quot;Hey Civvy&quot;." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:textColor="#FF453A" android:text="03" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Mount the phone firmly. Hard braking and cornering can throw a loose phone around the cabin." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:textColor="#FF453A" android:text="04" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Lap times come from phone GPS. They are estimates, not official timing." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:textColor="#FF453A" android:text="05" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Track driving is hard on the car, the driver and the phone. Wear the right gear, and stop if the phone overheats." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:layout_marginTop="18dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/track_warn_cancel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:letterSpacing="0.22"
+                    android:paddingStart="24dp"
+                    android:paddingEnd="24dp"
+                    android:text="NOT NOW"
+                    android:textColor="#80878E"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/track_warn_ok"
+                    android:layout_width="wrap_content"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/disclaimer_button"
+                    android:fontFamily="sans-serif-medium"
+                    android:gravity="center"
+                    android:letterSpacing="0.22"
+                    android:paddingStart="28dp"
+                    android:paddingEnd="28dp"
+                    android:text="I UNDERSTAND"
+                    android:textColor="#F2F5F7"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>
