@@ -18,12 +18,30 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
   *3D V2* turns the whole map box into that 3D road. Both go back to the normal map when
   the road levels out.
 - **Presets:** MINE (your layout), ALL, FOCUS (big map and time), MAP only, SPEED only.
+- **Speed limit:** the road's limit from OpenStreetMap (where mapped) in a small sign beside
+  the speed. The speed turns red 5 km/h over the limit, and Civvy says "Over the limit." once.
+- **Heat guard:** warns at 42 °C battery temperature; at 45 °C it dims the screen and pauses
+  the map until the phone is back under 40 °C.
+- **Rain alert:** checks the next hour every 15 minutes: "Rain in about 30 minutes."
+- **Home and Work:** save the current destination as Home or Work, then pick it from the list
+  or say "Hey Civvy, take me home" / "go to work".
+- **Trip summary** on arrival: distance, time and average speed.
+- **Keeps navigating with the screen off** or another app in front (a "RoadTrack is
+  navigating" notification shows while a route is on).
+- **Offline map:** saves the map around the route (or 15 km around you), about 5 MB for a city,
+  so it still shows with no signal. Routes and search still need the internet.
+- **Open when the car connects** (optional): opens RoadTrack when the phone joins the car's
+  Bluetooth.
 - **Civvy (offline voice):**
   - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
   - message announcements that stay discreet (Messenger, WhatsApp, Messages, Telegram, Viber,
     Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?";
   - a message pop-up at the top of the map, styled like the next-road card: who and the app
     (plus the hint), then the words while Civvy reads them; it fades away on its own;
+  - calls: "Maria is calling." Say "answer" or "decline";
+  - quick replies: "Hey Civvy, reply on my way" (also "I'm driving", "call you later",
+    "okay"). Civvy asks "Reply to Maria: On my way. Send it?" and sends it on "yes", through
+    the chat app's own reply button;
   - voice commands after "Hey Civvy":
     - music: next song, previous, pause, play, volume up / down;
     - messages: "what is the notification" or "read it" (the latest), quiet;
@@ -32,6 +50,7 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
       Messages still in the notification shade from before RoadTrack opened are included.
       "Read all notifications" reads them all;
     - questions: what time is it, how long;
+    - places: take me home, go to work;
     - presets: activate focused mode, map mode, speed mode, my preset, activate all;
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status).
@@ -62,11 +81,12 @@ The app is built for 64-bit ARM phones (`arm64-v8a`) and was made on a Redmi Not
 
 ## Privacy
 
-- Location goes only to the route and search services below, to plan the route.
+- Location goes only to the route, search and speed-limit services below. The rain check sends
+  a rounded position (about 1 km) to Open-Meteo.
 - Message announcements read notifications on the phone. Nothing is stored or sent
   anywhere, and only the apps and people you switch on are announced.
 - Voice commands are recognized on the phone (Vosk). Audio never leaves it. RoadTrack
-  only listens while it is on screen.
+  only listens while it is on screen, or while a route is on.
 - Release builds don't write message text or what Civvy hears to the system log.
 
 ## Why
@@ -101,7 +121,10 @@ The software is provided without any warranty (see sections 15 and 16 of the [li
 | Map, route lines, follow camera | `map/HudMap.java`, `assets/hud_style.json` |
 | 3D road view (BETA pop-up and V2) | `ui/Road3DView.java`, `route/ClimbDetector.java` |
 | Routing | `route/ValhallaRouter.java`, `route/OsrmRouter.java` |
-| Next-road card | `ui/TurnBannerView.java` |
+| Next-road card, message and alert pop-up | `ui/TurnBannerView.java`, `ui/NoticeView.java` |
+| Speed limit, rain | `route/SpeedLimits.java`, `net/Rain.java` |
+| Screen-off navigation, car auto-start | `NavService.java`, `CarReceiver.java` |
+| Offline map | `map/OfflineMaps.java` |
 | Civvy: announcements, commands | `civvy/Civvy.java`, `civvy/CivvyListener.java` |
 | Civvy: voice and hearing | `civvy/PiperVoice.java`, `civvy/Ears.java` |
 | Test drive | `sim/TestDrive.java` |
@@ -116,6 +139,8 @@ people use the app, run your own servers.
   [OSRM](https://project-osrm.org) demo server
 - Search: [Nominatim](https://nominatim.openstreetmap.org)
   ([usage policy](https://operations.osmfoundation.org/policies/nominatim/))
+- Speed limits: the same Valhalla server (map matching)
+- Weather: [Open-Meteo](https://open-meteo.com) (CC BY 4.0)
 
 ## Credits
 

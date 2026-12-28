@@ -563,6 +563,31 @@
                     android:drawableStart="@drawable/ic_reset"
                     android:text="Reset layout" />
 
+                <LinearLayout
+                    android:id="@+id/dest_save"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/btn_save_home"
+                        style="@style/PanelRowButton"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:drawableStart="@drawable/ic_place"
+                        android:text="Save as Home" />
+
+                    <TextView
+                        android:id="@+id/btn_save_work"
+                        style="@style/PanelRowButton"
+                        android:layout_width="0dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:drawableStart="@drawable/ic_place"
+                        android:text="Save as Work" />
+                </LinearLayout>
+
                 <TextView
                     android:id="@+id/btn_cancel_route"
                     style="@style/PanelRowButton"
@@ -570,6 +595,93 @@
                     android:drawableTint="#FF6B62"
                     android:text="End route"
                     android:textColor="#FF6B62" />
+
+                <TextView
+                    android:id="@+id/btn_offline"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_map"
+                    android:text="Save map offline" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Saves the map around your route (or 15 km around you) so it still shows with no signal. One area is kept. Routes and search still need the internet."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="DRIVING" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Speed limit" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_speed_limit"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Shows the road's limit beside your speed (from OpenStreetMap, where mapped). Speed turns red 5 km/h over, and Civvy says it once."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Heat guard" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_heat"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Warns at 42\u00B0C. At 45\u00B0C it dims the screen and pauses the map until the phone cools."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Rain alert" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_rain"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Checks the next hour every 15 minutes (Open-Meteo, rough position only)."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Open when the car connects" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_autostart"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Opens RoadTrack when the phone joins the car's Bluetooth. Needs Nearby devices and Display over other apps."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
 
                 <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
 
@@ -628,6 +740,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
+
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Announce calls" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_civvy_calls"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
 
                     <LinearLayout style="@style/PanelSwitchRow">
                         <TextView style="@style/PanelSwitchLabel" android:text="Show messages on HUD" />

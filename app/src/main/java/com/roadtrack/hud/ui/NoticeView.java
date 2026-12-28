@@ -20,6 +20,10 @@ import java.util.List;
 public class NoticeView extends View {
 
     private static final int WHITE = 0xFFF2F4F7, GREY = 0xFFAEB4BC, CYAN = 0xFF1AF0FF;
+    private static final int AMBER = 0xFFFFB300, GREEN = 0xFF34C759;
+
+    /** What the icon shows. */
+    public static final int CHAT = 0, MAIL = 1, CALL = 2, HEAT = 3, RAIN = 4, FLAG = 5, DOWNLOAD = 6;
     private static final long FADE_MS = 300;
     private static final int MAX_LINES = 2;
 
@@ -32,7 +36,7 @@ public class NoticeView extends View {
     private final float d;
 
     private String who = "", line = "";
-    private boolean mail;
+    private int kind = CHAT;
     private final List<String> lines = new ArrayList<>();
     private boolean shown;
     private int maxWidthPx = Integer.MAX_VALUE;
@@ -72,12 +76,13 @@ public class NoticeView extends View {
 
     /**
      * Shows "{@code who}" over "{@code text}" for {@code holdMs}, then fades away.
-     * {@code mail}: an envelope instead of a chat bubble.
+     * {@code kind}: the icon, {@link #CHAT}, {@link #MAIL}, {@link #CALL}, …
      */
-    public void show(String who, String text, boolean mail, long holdMs) {
+    public void show(String who, String text, int kind, long holdMs) {
         this.who = who == null ? "" : who;
         this.line = text == null ? "" : text;
-        this.mail = mail;
+        this.kind = kind;
+        accent.setColor(kind == HEAT ? AMBER : kind == CALL ? GREEN : CYAN);
         requestLayout();
         invalidate();
         removeCallbacks(autoHide);
@@ -189,10 +194,63 @@ public class NoticeView extends View {
         }
     }
 
-    /** A chat bubble, or an envelope for email. Outline only, like the turn arrows. */
+    /** Outline icons, like the turn arrows. */
     private void drawIcon(Canvas c, float cx, float cy, float s) {
         float hw = s * 0.46f, hh = s * 0.34f;
-        if (mail) {
+        switch (kind) {
+            case CALL: { // a phone
+                RectF r = new RectF(cx - s * 0.24f, cy - s * 0.44f, cx + s * 0.24f, cy + s * 0.44f);
+                c.drawRoundRect(r, 4 * d, 4 * d, icon);
+                c.drawLine(cx - s * 0.07f, cy + s * 0.32f, cx + s * 0.07f, cy + s * 0.32f, icon);
+                return;
+            }
+            case HEAT: { // a thermometer
+                float bulb = s * 0.17f, by = cy + s * 0.26f;
+                c.drawCircle(cx, by, bulb, icon);
+                RectF stem = new RectF(cx - s * 0.09f, cy - s * 0.45f, cx + s * 0.09f, by - bulb * 0.8f);
+                c.drawRoundRect(stem, s * 0.09f, s * 0.09f, icon);
+                return;
+            }
+            case RAIN: { // a cloud with drops
+                path.reset();
+                path.addCircle(cx - s * 0.16f, cy - s * 0.08f, s * 0.17f, Path.Direction.CW);
+                path.addCircle(cx + s * 0.1f, cy - s * 0.16f, s * 0.22f, Path.Direction.CW);
+                c.drawArc(new RectF(cx - s * 0.33f, cy - s * 0.25f, cx + s * 0.01f, cy + s * 0.09f), 90, 180, false, icon);
+                c.drawArc(new RectF(cx - s * 0.12f, cy - s * 0.38f, cx + s * 0.32f, cy + s * 0.06f), 180, 220, false, icon);
+                c.drawLine(cx - s * 0.16f, cy + s * 0.09f, cx + s * 0.22f, cy + s * 0.09f, icon);
+                for (int i = -1; i <= 1; i++) {
+                    float x = cx + i * s * 0.16f;
+                    c.drawLine(x, cy + s * 0.22f, x - s * 0.05f, cy + s * 0.4f, icon);
+                }
+                return;
+            }
+            case FLAG: { // finish flag
+                c.drawLine(cx - s * 0.3f, cy - s * 0.45f, cx - s * 0.3f, cy + s * 0.45f, icon);
+                path.reset();
+                path.moveTo(cx - s * 0.3f, cy - s * 0.42f);
+                path.lineTo(cx + s * 0.35f, cy - s * 0.42f);
+                path.lineTo(cx + s * 0.2f, cy - s * 0.22f);
+                path.lineTo(cx + s * 0.35f, cy - s * 0.02f);
+                path.lineTo(cx - s * 0.3f, cy - s * 0.02f);
+                c.drawPath(path, icon);
+                return;
+            }
+            case DOWNLOAD: { // arrow into a tray
+                c.drawLine(cx, cy - s * 0.42f, cx, cy + s * 0.12f, icon);
+                c.drawLine(cx - s * 0.2f, cy - s * 0.08f, cx, cy + s * 0.12f, icon);
+                c.drawLine(cx + s * 0.2f, cy - s * 0.08f, cx, cy + s * 0.12f, icon);
+                path.reset();
+                path.moveTo(cx - s * 0.4f, cy + s * 0.1f);
+                path.lineTo(cx - s * 0.4f, cy + s * 0.38f);
+                path.lineTo(cx + s * 0.4f, cy + s * 0.38f);
+                path.lineTo(cx + s * 0.4f, cy + s * 0.1f);
+                c.drawPath(path, icon);
+                return;
+            }
+            default:
+                break;
+        }
+        if (kind == MAIL) {
             RectF r = new RectF(cx - hw, cy - hh, cx + hw, cy + hh);
             c.drawRoundRect(r, 2.5f * d, 2.5f * d, icon);
             path.reset();

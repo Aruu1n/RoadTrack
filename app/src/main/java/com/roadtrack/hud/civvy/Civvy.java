@@ -2,6 +2,8 @@ package com.roadtrack.hud.civvy;
 
 import android.Manifest;
 import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -60,7 +62,10 @@ public final class Civvy {
         void setBox(String box, boolean on);
 
         /** Message pop-up on the map: {@code who} over {@code text}, gone after {@code holdMs}. */
-        void showNotice(String who, String text, boolean mail, long holdMs);
+        void showNotice(String who, String text, int icon, long holdMs);
+
+        /** Starts the route to the saved "home" or "work"; false if none is saved. */
+        boolean goTo(String place);
 
         /** Shows or hides the small "listening" light. */
         void showListening(boolean on);
@@ -75,6 +80,7 @@ public final class Civvy {
     public static final String PREF_DIRECTIONS = "civvy_directions";
     public static final String PREF_COMMANDS = "civvy_commands";
     public static final String PREF_POPUP = "civvy_popup";        // message pop-up on the HUD
+    public static final String PREF_CALLS = "civvy_calls";        // "Maria is calling", answer by voice
     public static final String PREF_PEOPLE = "civvy_people";      // comma separated, empty = everyone
     public static final String PREF_APP_PREFIX = "civvy_app_";    // + app key
 
@@ -152,6 +158,7 @@ public final class Civvy {
         String app, sender, group, text;
         int count = 1;
         long when = System.currentTimeMillis();
+        Notification.Action reply; // the app's "Reply" button, for quick replies by voice
     }
 
     /** One thing to say. */
@@ -253,9 +260,16 @@ public final class Civvy {
         }
     }
 
-    /** Listens only while the HUD is on screen. */
+    private boolean keepAlive; // navigating: keep talking and listening with the screen off
+
+    /** While a route is active, Civvy keeps working when the screen turns off. */
+    public void setKeepAlive(boolean on) {
+        keepAlive = on;
+    }
+
+    /** Listens only while the HUD is on screen (or while navigating, see {@link #setKeepAlive}). */
     public void setForeground(boolean fg) {
-        if (fg) {
+        if (fg || keepAlive) {
             applyCommands();
         } else {
             hush();
@@ -375,6 +389,214 @@ public final class Civvy {
         }
     }
 
+    // ------------------------------------------------------------ alerts
+
+    /**
+     * Something RoadTrack itself wants to say (heat, rain, arrival…): a pop-up on the map and,
+     * if the voice is on, a short spoken line. Either may be null.
+     */
+    public void alert(String spoken, String title, String line, int icon, long holdMs) {
+        if (title != null && host != null) host.showNotice(title, line, icon, holdMs);
+        if (spoken != null && voiceOn()) say(spoken, true, null);
+    }
+
+    // ------------------------------------------------------------ quick replies
+
+    private static final String[][] REPLIES = {
+            {"driving", "I'm driving, I'll reply later."},
+            {"on my way", "On my way."},
+            {"call you", "I'll call you later."},
+            {"okay", "Okay."},
+            {"ok", "Okay."},
+    };
+    private Incoming replyTo;
+    private String replyText;
+    private long replyUntil;
+
+    /** The app's reply button (one that takes typed text), or null. */
+    private static Notification.Action replyAction(Notification n) {
+        if (n.actions == null) return null;
+        for (Notification.Action a : n.actions) {
+            RemoteInput[] in = a.getRemoteInputs();
+            if (in == null) continue;
+            for (RemoteInput r : in) {
+                if (r.getAllowFreeFormInput()) return a;
+            }
+        }
+        return null;
+    }
+
+    /** "Reply on my way": asks "Send 'On my way.' to Maria?" first, then sends on "yes". */
+    private boolean replyCommand(String c) {
+        String text = null;
+        for (String[] r : REPLIES) {
+            if (has(c, r[0])) {
+                text = r[1];
+                break;
+            }
+        }
+        Incoming m = lastMessage;
+        if (m == null) {
+            say("No message to reply to.", true, null);
+            return true;
+        }
+        if (m.reply == null) {
+            say("Can't reply to that one.", true, null);
+            return true;
+        }
+        if (text == null) {
+            say("Say: reply I'm driving, on my way, call you later, or okay.", true, null);
+            return true;
+        }
+        replyTo = m;
+        replyText = text;
+        say("Reply to " + who(m) + ": " + text + " Send it?", false, () -> {
+            replyUntil = SystemClock.elapsedRealtime() + ANSWER_MS;
+            if (ears == null) ears = new Ears(ctx, this::onHeard);
+            ears.start();
+            if (host != null) host.showListening(true);
+            final long until = replyUntil;
+            ui.postDelayed(() -> {
+                if (replyUntil == until) {
+                    replyTo = null;
+                    replyUntil = 0;
+                    endListening();
+                }
+            }, ANSWER_MS + 50);
+        });
+        return true;
+    }
+
+    private void sendReply(Incoming m, String text) {
+        try {
+            Notification.Action a = m.reply;
+            RemoteInput[] in = a.getRemoteInputs();
+            Bundle results = new Bundle();
+            for (RemoteInput r : in) results.putCharSequence(r.getResultKey(), text);
+            Intent fill = new Intent();
+            RemoteInput.addResultsToIntent(in, fill, results);
+            a.actionIntent.send(ctx, 0, fill);
+            Log.i(TAG, "reply sent: " + Private.text(text));
+            say("Sent.", true, null);
+        } catch (Exception e) {
+            Log.w(TAG, "reply failed", e);
+            say("Couldn't send it.", true, null);
+        }
+    }
+
+    // ------------------------------------------------------------ calls
+
+    private static final long CALL_MS = 20_000L; // time to say "answer" or "decline"
+    private PendingIntent callAnswer, callDecline;
+    private long callUntil;
+    private String callKey;
+
+    /** An incoming call: "Maria is calling." then listens for "answer" or "decline". */
+    private void onCall(StatusBarNotification sbn) {
+        if (!prefs.getBoolean(PREF_CALLS, true)) return;
+        Notification n = sbn.getNotification();
+        Bundle x = n.extras;
+        // Android 12+ call notifications say if they are ringing (1) or already answered (2).
+        int type = x != null ? x.getInt("android.callType", 0) : 0;
+        PendingIntent answer = x != null ? x.getParcelable("android.answerIntent") : null;
+        PendingIntent decline = x != null ? x.getParcelable("android.declineIntent") : null;
+        if (n.actions != null) {
+            for (Notification.Action a : n.actions) {
+                String t = a.title == null ? "" : a.title.toString().toLowerCase(Locale.ROOT);
+                if (answer == null && (t.contains("answer") || t.contains("accept"))) answer = a.actionIntent;
+                if (decline == null && (t.contains("decline") || t.contains("reject") || t.contains("dismiss"))) decline = a.actionIntent;
+            }
+        }
+        boolean ringing = type == 1 || (type == 0 && answer != null);
+        if (!ringing) return;
+        String key = sbn.getKey() + "@" + sbn.getPostTime();
+        if (key.equals(callKey)) return; // the same call, updated
+        callKey = key;
+        CharSequence title = x != null ? x.getCharSequence(Notification.EXTRA_TITLE) : null;
+        String who = title != null ? cleanName(title.toString()) : "Someone";
+        final PendingIntent ans = answer, dec = decline;
+        ui.post(() -> {
+            callAnswer = ans;
+            callDecline = dec;
+            if (host != null) {
+                host.showNotice(who, "Calling \u00B7 say answer or decline",
+                        com.roadtrack.hud.ui.NoticeView.CALL, CALL_MS);
+            }
+            hush();
+            Runnable listen = () -> {
+                callUntil = SystemClock.elapsedRealtime() + CALL_MS;
+                if (ears == null) ears = new Ears(ctx, this::onHeard);
+                ears.start();
+                if (host != null) host.showListening(true);
+                final long until = callUntil;
+                ui.postDelayed(() -> {
+                    if (callUntil == until) endCall();
+                }, CALL_MS + 50);
+            };
+            if (voiceOn()) say(who + " is calling.", false, listen);
+            else listen.run();
+        });
+    }
+
+    private void endCall() {
+        callUntil = 0;
+        callAnswer = null;
+        callDecline = null;
+        endListening();
+    }
+
+    private boolean callAnswerHeard(String p) {
+        PendingIntent pi = null;
+        if (has(p, "answer", "pick up", "accept")) pi = callAnswer;
+        else if (has(p, "decline", "reject", "ignore", "hang up")) pi = callDecline;
+        else return false;
+        Log.i(TAG, "call: " + (has(p, "answer", "pick up", "accept") ? "answer" : "decline"));
+        try {
+            if (pi != null) pi.send();
+        } catch (PendingIntent.CanceledException ignored) {
+        }
+        endCall();
+        if (host != null) host.showNotice("", "", com.roadtrack.hud.ui.NoticeView.CALL, 1);
+        return true;
+    }
+
+    private Notification.Action testReply;
+
+    private Notification.Action testReplyAction() {
+        if (testReply != null) return testReply;
+        String act = ctx.getPackageName() + ".TEST_REPLY";
+        android.content.BroadcastReceiver r = new android.content.BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                Bundle b = RemoteInput.getResultsFromIntent(i);
+                Log.i(TAG, "test reply received: " + (b != null ? b.getCharSequence("text") : null));
+            }
+        };
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            ctx.registerReceiver(r, new android.content.IntentFilter(act), Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            ctx.registerReceiver(r, new android.content.IntentFilter(act));
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, 9, new Intent(act).setPackage(ctx.getPackageName()),
+                PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        testReply = new Notification.Action.Builder(null, "Reply", pi)
+                .addRemoteInput(new RemoteInput.Builder("text").setLabel("Reply").build()).build();
+        return testReply;
+    }
+
+    /** Debug: pretend a call came in (with no real buttons to press). */
+    public void testCall(String who) {
+        callKey = null;
+        ui.post(() -> {
+            if (host != null) host.showNotice(who, "Calling \u00B7 say answer or decline", com.roadtrack.hud.ui.NoticeView.CALL, CALL_MS);
+            say(who + " is calling.", false, () -> {
+                callUntil = SystemClock.elapsedRealtime() + CALL_MS;
+                if (ears == null) ears = new Ears(ctx, this::onHeard);
+                ears.start();
+            });
+        });
+    }
+
     // ------------------------------------------------------------ public actions
 
     /** Sidebar "Test": a pretend message, said with the current settings. */
@@ -383,6 +605,9 @@ public final class Civvy {
         m.app = sender.contains("@") ? "Gmail" : "Messenger";
         m.sender = cleanName(sender);
         m.text = text;
+        if ((ctx.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            m.reply = testReplyAction(); // debug: a pretend "Reply" button that only logs
+        }
         announce(m);
     }
 
@@ -401,6 +626,7 @@ public final class Civvy {
     /** Debug: act as if this was heard. */
     public void simulateHeard(String phrase) {
         simulating = true;
+        Log.i(TAG, "heard (test): " + phrase + (speaking ? " [busy speaking, " + queue.size() + " waiting]" : ""));
         try {
             onHeard(phrase);
         } finally {
@@ -413,6 +639,10 @@ public final class Civvy {
     /** Called by {@link CivvyListener} for every notification the phone posts. */
     void onNotification(StatusBarNotification sbn) {
         try {
+            if (Notification.CATEGORY_CALL.equals(sbn.getNotification().category)) {
+                onCall(sbn);
+                return;
+            }
             Incoming m = parse(sbn, true);
             if (m != null) ui.post(() -> bundle(m));
         } catch (Exception e) {
@@ -473,6 +703,7 @@ public final class Civvy {
         m.sender = cleanName(sender);
         m.text = text;
         m.when = sbn.getPostTime();
+        m.reply = replyAction(n);
         if (!allowed(m.sender)) return null;
         if (!fresh) return m;
 
@@ -627,6 +858,7 @@ public final class Civvy {
     }
 
     private void read(Incoming m, Runnable after) {
+        lastMessage = m; // "reply …" goes to the message just read
         popUp(m, true);
         say(m.sender + ": " + readable(m.text), false, after);
     }
@@ -652,7 +884,7 @@ public final class Civvy {
             }
             hold = 8_000L;
         }
-        host.showNotice(who(m), text, mail, hold);
+        host.showNotice(who(m), text, mail ? com.roadtrack.hud.ui.NoticeView.MAIL : com.roadtrack.hud.ui.NoticeView.CHAT, hold);
     }
 
     // ------------------------------------------------------------ "read notifications"
@@ -818,6 +1050,26 @@ public final class Civvy {
                 return;
             }
         }
+        // A ringing call: "answer" or "decline" (no name needed).
+        if (now < callUntil && callAnswerHeard(" " + phrase + " ")) return;
+        // "Send 'On my way.' to Maria?": yes or no (no name needed).
+        if (replyTo != null && now < replyUntil) {
+            if (NO.matcher(phrase).find()) {
+                replyTo = null;
+                replyUntil = 0;
+                endListening();
+                tone(ToneGenerator.TONE_PROP_ACK);
+                return;
+            }
+            if (YES.matcher(phrase).find() || phrase.contains("send")) {
+                Incoming m = replyTo;
+                replyTo = null;
+                replyUntil = 0;
+                endListening();
+                sendReply(m, replyText);
+                return;
+            }
+        }
         // Answer to "Which one?" (no name needed).
         if (choices != null && now < chooseUntil && choose(phrase)) return;
         if (!commandsActive() && !simulating) return;
@@ -857,6 +1109,9 @@ public final class Civvy {
     /** Runs a command; false if it wasn't understood. */
     private boolean command(String c) {
         if (has(c, "thank", "thanks", "cancel", "never mind")) return true;
+        if (has(c, "reply", "send")) return replyCommand(c);
+        if (has(c, "go home", "take me home", "home")) return place("home");
+        if (has(c, "go to work", "take me to work", "work")) return place("work");
         if (has(c, "quiet", "silence")) {
             hush();
             tone(ToneGenerator.TONE_PROP_ACK);
@@ -934,6 +1189,12 @@ public final class Civvy {
             if (c.contains(" " + w + " ")) return true;
         }
         return false;
+    }
+
+    private boolean place(String which) {
+        if (host == null || !host.goTo(which)) say("No " + which + " saved.", true, null);
+        else tone(ToneGenerator.TONE_PROP_ACK);
+        return true;
     }
 
     private boolean preset(String p) {

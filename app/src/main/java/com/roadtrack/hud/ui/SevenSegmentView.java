@@ -122,6 +122,31 @@ public class SevenSegmentView extends View {
         setText(newText, 0);
     }
 
+    private int badge = 0;          // speed-limit sign value; 0 = none
+    private boolean alert = false;  // over the limit: digits turn red
+    private int normalLit = 0;
+    private final Paint badgeRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint badgeText = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** A round speed-limit sign above the unit ("km/h"); 0 hides it. */
+    public void setBadge(int value) {
+        if (value == badge) return;
+        badge = value;
+        invalidate();
+    }
+
+    /** Red digits while over the speed limit. */
+    public void setAlert(boolean on) {
+        if (on == alert) return;
+        alert = on;
+        if (on) {
+            normalLit = litColor;
+            setLitColor(0xFFFF453A);
+        } else if (normalLit != 0) {
+            setLitColor(normalLit);
+        }
+    }
+
     /** Colour of the lit segments (and their glow). */
     public void setLitColor(int color) {
         if (color == litColor) return;
@@ -218,6 +243,23 @@ public class SevenSegmentView extends View {
         if (unit != null) {
             unitPaint.setTextSize(UNIT_SIZE * h);
             canvas.drawText(unit, x0 + (digitsUnits + UNIT_GAP) * h, y0 + h, unitPaint);
+        }
+        if (badge > 0) {
+            // Speed-limit sign: red ring, black middle, white number, above the unit.
+            float uw = unit != null ? unitPaint.measureText(unit) : 0.6f * h;
+            float r = Math.min(uw * 0.55f, h * 0.27f);
+            float cx = x0 + (digitsUnits + UNIT_GAP) * h + Math.max(uw, 2 * r) / 2f;
+            float cy = y0 + h * 0.30f;
+            badgeRing.setStyle(Paint.Style.STROKE);
+            badgeRing.setStrokeWidth(r * 0.2f);
+            badgeRing.setColor(0xFFE0262E);
+            canvas.drawCircle(cx, cy, r - r * 0.1f, badgeRing);
+            String s = String.valueOf(badge);
+            badgeText.setColor(0xFFF2F5F7);
+            badgeText.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            badgeText.setTextAlign(Paint.Align.CENTER);
+            badgeText.setTextSize(r * (s.length() >= 3 ? 0.78f : 0.98f));
+            canvas.drawText(s, cx, cy - (badgeText.ascent() + badgeText.descent()) / 2f, badgeText);
         }
     }
 

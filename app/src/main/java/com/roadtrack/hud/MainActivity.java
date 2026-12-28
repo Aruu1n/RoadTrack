@@ -48,6 +48,11 @@ import com.roadtrack.hud.route.DestinationResolver;
 import com.roadtrack.hud.route.DestinationResolver.Destination;
 import com.roadtrack.hud.route.OsrmRouter;
 import com.roadtrack.hud.route.Route;
+import com.roadtrack.hud.route.SpeedLimits;
+import com.roadtrack.hud.net.Rain;
+import com.roadtrack.hud.map.OfflineMaps;
+import com.roadtrack.hud.ui.NoticeView;
+import org.maplibre.android.geometry.LatLngBounds;
 import com.roadtrack.hud.route.ClimbDetector;
 import com.roadtrack.hud.route.RouteTracker;
 import com.roadtrack.hud.route.Router;
@@ -96,6 +101,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     private static final int REQ_LOCATION = 1;
     private static final int REQ_MIC = 2;
+    private static final int REQ_BT = 3;
     private static final String PREFS = "hud";
     private static final String PREF_DISPLAY = "display_mode";
     private static final String PREF_LAYOUT = "layout";
@@ -194,6 +200,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
+            int tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+            if (tenths != Integer.MIN_VALUE && testHeat == 0) heatGuard(tenths / 10.0);
             if (testDrive != null) return; // the test drive shows its own battery states
             int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
@@ -206,6 +214,245 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     };
     private TextView btnCancelRoute;
     private StatusView statusView;
+
+    // ------------------------------------------------------------------ heat guard
+    private static final String PREF_HEAT = "heat_guard";
+    private static final double HEAT_WARN = 42, HEAT_COOL = 45, HEAT_OK = 40; // battery °C
+    private boolean heatWarned, cooling;
+    private int testHeat; // debug: pretend battery temperature (tenths), 0 = real
+
+    /** Warns at 42 °C; at 45 °C dims the screen and pauses the map until it is back under 40 °C. */
+    private void heatGuard(double c) {
+        if (!prefs.getBoolean(PREF_HEAT, true)) {
+            if (cooling) stopCooling();
+            return;
+        }
+        if (c >= HEAT_COOL && !cooling) {
+            cooling = true;
+            heatWarned = true;
+            civvy.alert("Phone is too hot. Dimming the screen to cool down.", "Phone is too hot",
+                    String.format(Locale.US, "%.0f\u00B0C \u00B7 screen dimmed, map paused", c), NoticeView.HEAT, 12_000);
+            if (hudMap != null) hudMap.stop();
+            applyDisplayMode();
+        } else if (c >= HEAT_WARN && !heatWarned) {
+            heatWarned = true;
+            civvy.alert("Phone is getting hot.", "Phone is getting hot",
+                    String.format(Locale.US, "%.0f\u00B0C \u00B7 move it out of the sun", c), NoticeView.HEAT, 10_000);
+        } else if (c < HEAT_OK) {
+            heatWarned = false;
+            if (cooling) {
+                stopCooling();
+                civvy.alert(null, "Phone cooled down", "Map back on", NoticeView.HEAT, 5_000);
+            }
+        }
+    }
+
+    /** Android lets an app open itself in the background only with "Display over other apps". */
+    private void askOverlay() {
+        toast("Allow \"Display over other apps\" so RoadTrack can open by itself");
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + getPackageName())));
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private void stopCooling() {
+        cooling = false;
+        if (hudMap != null && !isFinishing()) hudMap.start();
+        applyDisplayMode();
+        if (prefs.getInt(PREF_SCREEN, 0) > 0) applyScreenBrightness();
+    }
+
+    // ------------------------------------------------------------------ speed limit
+    private static final String PREF_LIMIT = "speed_limit";
+    private final ExecutorService bg = Executors.newSingleThreadExecutor(); // lookups that mustn't delay routing
+    private final java.util.ArrayDeque<double[]> trail = new java.util.ArrayDeque<>(); // recent positions
+    private long limitAskedAt;
+    private boolean limitAsking;
+    private int speedLimit;
+    private long overSince, overSaidAt;
+
+    private void updateSpeedLimit(LocationTracker.Fix fix, boolean test) {
+        if (!prefs.getBoolean(PREF_LIMIT, true)) {
+            speedLimit = 0;
+            speedView.setBadge(0);
+            speedView.setAlert(false);
+            return;
+        }
+        if (test) {
+            speedLimit = 40; // the practice road (low, so the test drive also shows the red warning)
+        } else if (!fix.network && fix.accuracyM < 30) {
+            double[] last = trail.peekLast();
+            if (last == null || Geo.distance(last[0], last[1], fix.lat, fix.lon) > 20) {
+                trail.addLast(new double[]{fix.lat, fix.lon});
+                while (trail.size() > 6) trail.removeFirst();
+            }
+            long now = SystemClock.elapsedRealtime();
+            if (!limitAsking && trail.size() >= 2 && fix.speedKmh > 5 && now - limitAskedAt > 15_000) {
+                limitAsking = true;
+                limitAskedAt = now;
+                List<double[]> pts = new java.util.ArrayList<>(trail);
+                bg.execute(() -> {
+                    int v;
+                    try {
+                        v = SpeedLimits.lookup(pts);
+                    } catch (IOException e) {
+                        v = -1; // no connection: keep the last one
+                    }
+                    final int lim = v;
+                    ui.post(() -> {
+                        limitAsking = false;
+                        if (lim >= 0) speedLimit = lim;
+                        speedView.setBadge(speedLimit);
+                    });
+                });
+            }
+        }
+        speedView.setBadge(speedLimit);
+        boolean over = speedLimit > 0 && !fix.network && fix.speedKmh >= speedLimit + 5;
+        speedView.setAlert(over);
+        long now = SystemClock.elapsedRealtime();
+        if (!over) {
+            overSince = 0;
+        } else if (overSince == 0) {
+            overSince = now;
+        } else if (now - overSince > 4_000 && now - overSaidAt > 90_000) {
+            overSaidAt = now; // said once, then quiet for a while
+            civvy.alert("Over the limit.", null, null, 0, 0);
+        }
+    }
+
+    // ------------------------------------------------------------------ trip summary
+    private long tripStartMs;
+    private double tripMeters, tripMaxKmh;
+    private double[] tripLast;
+
+    private void tripTrack(LocationTracker.Fix fix) {
+        if (tripStartMs == 0 || fix.network || fix.accuracyM > 40) return;
+        if (tripLast != null) {
+            double d = Geo.distance(tripLast[0], tripLast[1], fix.lat, fix.lon);
+            if (d < 300) tripMeters += d; // ignore jumps
+        }
+        tripLast = new double[]{fix.lat, fix.lon};
+        tripMaxKmh = Math.max(tripMaxKmh, fix.speedKmh);
+    }
+
+    private void tripSummary() {
+        if (tripStartMs == 0) return;
+        long ms = SystemClock.elapsedRealtime() - tripStartMs;
+        int min = (int) Math.round(ms / 60000.0);
+        double km = tripMeters / 1000.0;
+        double avg = ms > 0 ? km / (ms / 3600000.0) : 0;
+        String time = min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min";
+        String line = String.format(Locale.US, "%.1f km \u00B7 %s \u00B7 avg %d km/h", km, time, Math.round(avg));
+        civvy.alert(String.format(Locale.US, "You've arrived. %.1f kilometres in %s.", km,
+                        min >= 60 ? (min / 60) + " hours " + (min % 60) + " minutes" : min + (min == 1 ? " minute" : " minutes")),
+                "You've arrived", line, NoticeView.FLAG, 15_000);
+        tripStartMs = 0;
+    }
+
+    // ------------------------------------------------------------------ rain
+    private static final String PREF_RAIN = "rain_alert";
+    private long rainAskedAt = -3_600_000L;
+    private boolean rainSaid;
+
+    private void checkRain(LocationTracker.Fix fix) {
+        if (!prefs.getBoolean(PREF_RAIN, true) || fix == null) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - rainAskedAt < 15 * 60_000L) return;
+        rainAskedAt = now;
+        final double lat = fix.lat, lon = fix.lon;
+        bg.execute(() -> {
+            int m;
+            try {
+                m = Rain.minutesUntilRain(lat, lon);
+            } catch (IOException e) {
+                ui.post(() -> rainAskedAt = 0); // try again sooner
+                return;
+            }
+            final int min = m;
+            ui.post(() -> {
+                if (min < 0) {
+                    rainSaid = false;
+                    return;
+                }
+                if (rainSaid) return; // once per shower
+                rainSaid = true;
+                if (min == 0) civvy.alert("It's raining here. Drive carefully.", "Rain", "Raining now \u00B7 roads may be slippery", NoticeView.RAIN, 10_000);
+                else civvy.alert("Rain in about " + min + " minutes.", "Rain ahead", "In about " + min + " min", NoticeView.RAIN, 10_000);
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------ home / work
+    private static final String PREF_PLACE = "place_"; // + home / work: {lat, lon, label}
+
+    private Destination savedPlace(String which) {
+        try {
+            String s = prefs.getString(PREF_PLACE + which, null);
+            if (s == null) return null;
+            org.json.JSONObject o = new org.json.JSONObject(s);
+            return new Destination(o.getDouble("lat"), o.getDouble("lon"), o.getString("label"));
+        } catch (org.json.JSONException e) {
+            return null;
+        }
+    }
+
+    private void savePlace(String which, Destination d) {
+        try {
+            org.json.JSONObject o = new org.json.JSONObject().put("lat", d.lat).put("lon", d.lon).put("label", d.label);
+            prefs.edit().putString(PREF_PLACE + which, o.toString()).apply();
+        } catch (org.json.JSONException ignored) {
+        }
+        toast((which.equals("home") ? "Home" : "Work") + " saved: " + shortLabel(d.label));
+        showRecents();
+    }
+
+    // ------------------------------------------------------------------ offline map
+    private OfflineMaps offline;
+
+    private void saveMapOffline(TextView button) {
+        if (offline == null) offline = new OfflineMaps(this);
+        if (offline.downloading()) {
+            offline.cancel();
+            button.setText("Save map offline");
+            return;
+        }
+        LatLngBounds area;
+        Route r = routeTracker != null ? routeTracker.route() : null;
+        if (r != null) {
+            double minLat = 90, maxLat = -90, minLon = 180, maxLon = -180;
+            for (int i = 0; i < r.size(); i++) {
+                minLat = Math.min(minLat, r.lat[i]); maxLat = Math.max(maxLat, r.lat[i]);
+                minLon = Math.min(minLon, r.lon[i]); maxLon = Math.max(maxLon, r.lon[i]);
+            }
+            double pad = 0.03; // about 3 km around the route
+            area = new LatLngBounds.Builder()
+                    .include(new org.maplibre.android.geometry.LatLng(minLat - pad, minLon - pad))
+                    .include(new org.maplibre.android.geometry.LatLng(maxLat + pad, maxLon + pad)).build();
+        } else if (lastFix != null) {
+            area = OfflineMaps.around(lastFix.lat, lastFix.lon, 15);
+        } else {
+            toast("Waiting for GPS\u2026");
+            return;
+        }
+        button.setText("Saving map\u2026 0%  (tap to stop)");
+        offline.download(area, new OfflineMaps.Listener() {
+            @Override
+            public void progress(int percent) {
+                button.setText("Saving map\u2026 " + percent + "%  (tap to stop)");
+                if (percent % 25 == 0) android.util.Log.i("RoadTrack", "offline map " + percent + "%");
+            }
+
+            @Override
+            public void done(boolean ok, String message) {
+                button.setText("Save map offline");
+                android.util.Log.i("RoadTrack", "offline map: " + message);
+                civvy.alert(null, ok ? "Map saved for offline" : "Map not saved", message, NoticeView.DOWNLOAD, 8_000);
+            }
+        });
+    }
     private boolean view3d;
     private boolean gpsLost = true;
     private FrameLayout mapContainer;
@@ -402,7 +649,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         if (testDrive != null) testDrive.stop();
         ui.removeCallbacks(clockTick);
         unregisterReceiver(batteryReceiver);
-        gps.stop();
+        // Navigating: GPS and directions carry on with the screen off (see NavService).
+        if (destination == null) gps.stop();
         mapPicker.onStop();
         mapView.onStop();
         super.onStop();
@@ -411,7 +659,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     @Override
     protected void onDestroy() {
         if (civvy != null) civvy.release();
+        NavService.stop(this);
+        gps.stop();
         io.shutdownNow();
+        bg.shutdownNow();
+        if (offline != null) offline.cancel();
         mapPicker.close();
         mapView.onDestroy();
         super.onDestroy();
@@ -697,13 +949,22 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             }
 
             @Override
-            public void showNotice(String who, String text, boolean mail, long holdMs) {
-                noticeView.show(who, text, mail, holdMs);
+            public void showNotice(String who, String text, int icon, long holdMs) {
+                noticeView.show(who, text, icon, holdMs);
             }
 
             @Override
             public void showListening(boolean on) {
                 listenDot.show(on);
+            }
+
+            @Override
+            public boolean goTo(String place) {
+                Destination d = savedPlace(place);
+                if (d == null) return false;
+                setDestination(d);
+                toast("Route to " + (place.equals("home") ? "Home" : "Work"));
+                return true;
             }
         });
 
@@ -721,6 +982,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         });
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_directions)).setOnCheckedChangeListener(v ->
                 prefs.edit().putBoolean(Civvy.PREF_DIRECTIONS, v).apply());
+        ((ToggleSwitch) findViewById(R.id.toggle_civvy_calls)).setOnCheckedChangeListener(v ->
+                prefs.edit().putBoolean(Civvy.PREF_CALLS, v).apply());
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_popup)).setOnCheckedChangeListener(v -> {
             prefs.edit().putBoolean(Civvy.PREF_POPUP, v).apply();
             if (!v) noticeView.hide();
@@ -786,6 +1049,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         ((SegmentedControl) findViewById(R.id.seg_civvy_voice)).setSelectedIndex(prefs.getInt(Civvy.PREF_VOICE, Civvy.VOICE_ALBA));
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_directions)).setChecked(prefs.getBoolean(Civvy.PREF_DIRECTIONS, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_popup)).setChecked(prefs.getBoolean(Civvy.PREF_POPUP, true), false);
+        ((ToggleSwitch) findViewById(R.id.toggle_civvy_calls)).setChecked(prefs.getBoolean(Civvy.PREF_CALLS, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_commands)).setChecked(prefs.getBoolean(Civvy.PREF_COMMANDS, true), false);
         boolean on = prefs.getBoolean(Civvy.PREF_ON, false);
         ((ToggleSwitch) findViewById(R.id.toggle_civvy)).setChecked(on, false);
@@ -928,6 +1192,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         int v = prefs.getInt(PREF_SCREEN, 0);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = v <= 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.max(0.02f, v / 100f);
+        if (cooling) lp.screenBrightness = 0.08f;
         getWindow().setAttributes(lp);
     }
 
@@ -957,6 +1222,49 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             intent.removeExtra("civvy_hear");
             ui.postDelayed(() -> civvy.simulateHeard(h), 1500);
         }
+        if (debuggable && intent != null && intent.getIntExtra("test_heat", 0) != 0) {
+            testHeat = intent.getIntExtra("test_heat", 0);
+            intent.removeExtra("test_heat");
+            final int t = testHeat;
+            ui.postDelayed(() -> heatGuard(t / 10.0), 1500);
+            if (t < 400) testHeat = 0; // cooled: back to the real temperature
+        }
+        if (debuggable && intent != null && intent.getStringExtra("civvy_call") != null) {
+            String h = intent.getStringExtra("civvy_call");
+            intent.removeExtra("civvy_call");
+            ui.postDelayed(() -> civvy.testCall(h), 1500);
+        }
+        if (debuggable && intent != null && intent.getStringExtra("open_panel") != null) {
+            // Debug: open the sidebar scrolled to a view, e.g. "btn_offline" (taps are blocked over USB).
+            String id = intent.getStringExtra("open_panel");
+            intent.removeExtra("open_panel");
+            ui.postDelayed(() -> {
+                slidePanel(true);
+                View v = findViewById(getResources().getIdentifier(id, "id", getPackageName()));
+                int y = 0;
+                for (View c = v; c != null && !(c instanceof android.widget.ScrollView); c = (View) c.getParent()) y += c.getTop();
+                View sv = v;
+                while (sv != null && !(sv instanceof android.widget.ScrollView)) sv = (View) sv.getParent();
+                final int top = y;
+                if (sv != null) { final View s = sv; s.postDelayed(() -> s.scrollTo(0, Math.max(0, top - 40)), 400); }
+            }, 1500);
+        }
+        if (debuggable && intent != null && intent.getBooleanExtra("test_offline", false)) {
+            intent.removeExtra("test_offline");
+            ui.postDelayed(() -> saveMapOffline(findViewById(R.id.btn_offline)), 1500);
+        }
+        if (debuggable && intent != null && intent.getBooleanExtra("test_rain", false)) {
+            intent.removeExtra("test_rain");
+            ui.postDelayed(() -> civvy.alert("Rain in about 15 minutes.", "Rain ahead", "In about 15 min", NoticeView.RAIN, 10_000), 1500);
+        }
+        if (debuggable && intent != null && intent.getBooleanExtra("test_trip", false)) {
+            intent.removeExtra("test_trip");
+            ui.postDelayed(() -> {
+                tripStartMs = SystemClock.elapsedRealtime() - 23 * 60_000L;
+                tripMeters = 12_400;
+                tripSummary();
+            }, 1500);
+        }
         if (debuggable && intent != null && intent.getStringExtra("civvy_turn") != null) {
             String h = intent.getStringExtra("civvy_turn");
             intent.removeExtra("civvy_turn");
@@ -984,6 +1292,9 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     /** Puts back the real route, position and battery. */
     private void endTestDrive() {
         testDrive = null;
+        speedLimit = 0; // the practice road's sign goes with it
+        speedView.setBadge(0);
+        speedView.setAlert(false);
         if (hudMap != null) hudMap.setClock(null);
         routeTracker = savedTracker;
         savedTracker = null;
@@ -1062,6 +1373,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         // Next-road card: bottom left of the map, out of the way of the road ahead and
         // left of the car; in the round map, pulled in so it fits inside the circle.
         android.widget.FrameLayout.LayoutParams blp = (android.widget.FrameLayout.LayoutParams) turnBanner.getLayoutParams();
+        String bWas = place(blp);
         blp.gravity = android.view.Gravity.BOTTOM | android.view.Gravity.START;
         blp.topMargin = 0;
         if (prefs.getBoolean(PREF_MAP_CIRCLE, false)) {
@@ -1074,10 +1386,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             blp.bottomMargin = Math.round(10 * d);
             turnBanner.setMaxWidthPx(Math.round(mapW / 2f - 40 * d));
         }
-        turnBanner.setLayoutParams(blp);
+        if (!bWas.equals(place(blp))) turnBanner.setLayoutParams(blp); // only when moved: no layout loop
         // Message pop-up: top left of the map (the next-road card is bottom left);
         // in the round map, centred near the top inside the circle.
         android.widget.FrameLayout.LayoutParams nlp = (android.widget.FrameLayout.LayoutParams) noticeView.getLayoutParams();
+        String nWas = place(nlp);
         if (prefs.getBoolean(PREF_MAP_CIRCLE, false)) {
             float r = Math.min(mapW, mapH) / 2f;
             nlp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
@@ -1090,7 +1403,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             nlp.topMargin = Math.round(10 * d);
             noticeView.setMaxWidthPx(Math.round(Math.max(mapW * 0.6f, Math.min(mapW - 60 * d, 320 * d))));
         }
-        noticeView.setLayoutParams(nlp);
+        if (!nWas.equals(place(nlp))) noticeView.setLayoutParams(nlp);
         if (hudMap != null) {
             hudMap.setVehicleAnchor(y, mapH);
             hudMap.refresh();
@@ -1170,6 +1483,17 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             civvy.applyCommands();
             return;
         }
+        if (requestCode == REQ_BT) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            if (!ok) {
+                prefs.edit().putBoolean(CarReceiver.PREF_AUTOSTART, false).apply();
+                ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setChecked(false, false);
+                toast("Needs Nearby devices to notice the car");
+            } else if (!android.provider.Settings.canDrawOverlays(this)) {
+                askOverlay();
+            }
+            return;
+        }
         if (requestCode != REQ_LOCATION) return;
         if (hasLocationPermission()) {
             gps.start();
@@ -1207,6 +1531,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             RouteTracker.Progress p = routeTracker.update(fix.lat, fix.lon);
             if (p.remainingM < ARRIVED_M && !test) {
                 etaCal.arrived(); // learn how this trip compared with the prediction
+                tripSummary();
                 endRoute();
             } else {
                 if (p.offRouteM <= OFF_ROUTE_M) {
@@ -1236,6 +1561,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         }
 
         if (hudMap != null) hudMap.follow(fix.lat, fix.lon, fix.bearing, fix.speedKmh, snapRoute, snapAlong, fix.elapsedMs);
+        updateSpeedLimit(fix, test);
+        if (!test) {
+            tripTrack(fix);
+            checkRain(fix);
+        }
         updateStatus();
     }
 
@@ -1327,6 +1657,12 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         endRoute();
         etaCal.startTrip();
         destination = d;
+        tripStartMs = SystemClock.elapsedRealtime();
+        tripMeters = 0;
+        tripMaxKmh = 0;
+        tripLast = null;
+        NavService.start(this, shortLabel(d.label)); // keeps going with the screen off
+        civvy.setKeepAlive(true);
         updateEditBar();
         if (lastFix == null) {
             toast("Destination set. Waiting for GPS\u2026");
@@ -1395,6 +1731,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         if (hudMap != null) hudMap.clearRoute();
         turnBanner.hide();
         showNoRoute();
+        NavService.stop(this);
+        civvy.setKeepAlive(false);
         updateEditBar();
         updateStatus();
     }
@@ -1579,6 +1917,30 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             saveLayout();
         });
         findViewById(R.id.btn_test_drive).setOnClickListener(v -> startTestDrive());
+        findViewById(R.id.btn_save_home).setOnClickListener(v -> { if (destination != null) savePlace("home", destination); });
+        findViewById(R.id.btn_save_work).setOnClickListener(v -> { if (destination != null) savePlace("work", destination); });
+        findViewById(R.id.btn_offline).setOnClickListener(v -> saveMapOffline((TextView) v));
+        ((ToggleSwitch) findViewById(R.id.toggle_speed_limit)).setOnCheckedChangeListener(v -> {
+            prefs.edit().putBoolean(PREF_LIMIT, v).apply();
+            if (lastFix != null) updateSpeedLimit(lastFix, testDrive != null);
+        });
+        ((ToggleSwitch) findViewById(R.id.toggle_heat)).setOnCheckedChangeListener(v -> {
+            prefs.edit().putBoolean(PREF_HEAT, v).apply();
+            if (!v && cooling) stopCooling();
+        });
+        ((ToggleSwitch) findViewById(R.id.toggle_rain)).setOnCheckedChangeListener(v ->
+                prefs.edit().putBoolean(PREF_RAIN, v).apply());
+        ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setOnCheckedChangeListener(v -> {
+            prefs.edit().putBoolean(CarReceiver.PREF_AUTOSTART, v).apply();
+            if (!v) return;
+            // Hearing the car connect needs "Nearby devices"; opening by itself needs "Display over other apps".
+            if (android.os.Build.VERSION.SDK_INT >= 31
+                    && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, REQ_BT);
+            } else if (!android.provider.Settings.canDrawOverlays(this)) {
+                askOverlay();
+            }
+        });
         setupCivvy();
         ((TextView) findViewById(R.id.safety_note)).setText(
                 disclaimerText(getResources().getDisplayMetrics().density));
@@ -1687,6 +2049,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         sliderRoute.setValue(prefs.getInt(PREF_ROUTE_BRIGHTNESS, 100));
         sliderMarker.setValue(prefs.getInt(PREF_MARKER_BRIGHTNESS, 100));
         btnCancelRoute.setVisibility(destination != null ? View.VISIBLE : View.GONE);
+        findViewById(R.id.dest_save).setVisibility(destination != null ? View.VISIBLE : View.GONE);
+        ((ToggleSwitch) findViewById(R.id.toggle_speed_limit)).setChecked(prefs.getBoolean(PREF_LIMIT, true), false);
+        ((ToggleSwitch) findViewById(R.id.toggle_heat)).setChecked(prefs.getBoolean(PREF_HEAT, true), false);
+        ((ToggleSwitch) findViewById(R.id.toggle_rain)).setChecked(prefs.getBoolean(PREF_RAIN, true), false);
+        ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setChecked(prefs.getBoolean(CarReceiver.PREF_AUTOSTART, false), false);
         if (destination != null) {
             destCurrent.setText(destination.label);
             destCurrent.setVisibility(View.VISIBLE);
@@ -1752,13 +2119,27 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private void showRecents() {
         List<Destination> recents = loadRecents();
         destResults.removeAllViews();
-        if (recents.isEmpty()) {
+        Destination home = savedPlace("home"), work = savedPlace("work");
+        if (recents.isEmpty() && home == null && work == null) {
             destMessage.setVisibility(View.GONE);
             return;
         }
-        destMessage.setText("RECENT");
+        destMessage.setText(recents.isEmpty() ? "SAVED" : "SAVED AND RECENT");
         destMessage.setVisibility(View.VISIBLE);
         fillDestinationList(recents);
+        if (work != null) addPlaceRow("Work", work);
+        if (home != null) addPlaceRow("Home", home);
+    }
+
+    /** "Home · 12 Main St" at the top of the list. */
+    private void addPlaceRow(String name, Destination d) {
+        TextView row = new TextView(new android.view.ContextThemeWrapper(this, R.style.PanelResultRow), null, 0, R.style.PanelResultRow);
+        row.setText(name + " \u00B7 " + shortLabel(d.label));
+        row.setTextColor(0xFF2F80FF);
+        row.setOnClickListener(v -> chooseDestination(d));
+        destResults.addView(row, 0, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
     }
 
     private void fillDestinationList(List<Destination> list) {
@@ -1884,7 +2265,12 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         hudRoot.setScaleY(flipY ? -1f : 1f);
         WindowManager.LayoutParams lp = getWindow().getAttributes();
         lp.screenBrightness = displayMode != 0 ? 1f : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+        if (cooling) lp.screenBrightness = 0.08f; // too hot: dim to let it cool
         getWindow().setAttributes(lp);
+    }
+
+    private static String place(android.widget.FrameLayout.LayoutParams lp) {
+        return lp.gravity + "," + lp.leftMargin + "," + lp.topMargin + "," + lp.bottomMargin;
     }
 
     private void saveLayout() {
