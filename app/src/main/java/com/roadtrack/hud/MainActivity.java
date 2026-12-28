@@ -294,12 +294,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private void updateSpeedLimit(LocationTracker.Fix fix, boolean test) {
         if (!prefs.getBoolean(PREF_LIMIT, true)) {
             speedLimit = 0;
-            speedView.setBadge(0);
-            speedView.setAlert(false);
+            setSpeedBadge(0);
+            setSpeedAlert(false);
             return;
         }
         if (test) {
-            speedLimit = 40; // the practice road (low, so the test drive also shows the red warning)
+            // The practice road (low, so the test drive also shows the red warning); the launch strip has none.
+            speedLimit = testDrive != null && testDrive.isLaunch() ? 0 : 40;
         } else if (!fix.network && fix.accuracyM < 30) {
             double[] last = trail.peekLast();
             if (last == null || Geo.distance(last[0], last[1], fix.lat, fix.lon) > 20) {
@@ -322,14 +323,14 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                     ui.post(() -> {
                         limitAsking = false;
                         if (lim >= 0) speedLimit = lim;
-                        speedView.setBadge(speedLimit);
+                        setSpeedBadge(speedLimit);
                     });
                 });
             }
         }
-        speedView.setBadge(speedLimit);
+        setSpeedBadge(speedLimit);
         boolean over = speedLimit > 0 && !fix.network && fix.speedKmh >= speedLimit + 5;
-        speedView.setAlert(over);
+        setSpeedAlert(over);
         long now = SystemClock.elapsedRealtime();
         if (!over) {
             overSince = 0;
@@ -532,6 +533,26 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private boolean popupOpen = false;
     private long routeShownAt = 0; // when the current route appeared: its first road is shown briefly
     private SevenSegmentView speedView, clockView, minutesView, distanceView;
+    private com.roadtrack.hud.ui.AnalogGaugeView speedGauge;
+    private static final String PREF_SPEED_STYLE = "speed_style"; // 0 digital, 1 analog
+    private boolean launchDemo; // the next test drive is the launch demo
+
+    private void setSpeedBadge(int limit) {
+        speedView.setBadge(limit);
+        if (speedGauge != null) speedGauge.setLimit(limit);
+    }
+
+    private void setSpeedAlert(boolean on) {
+        speedView.setAlert(on);
+        if (speedGauge != null) speedGauge.setAlert(on);
+    }
+
+    /** Digital (seven segments) or analog (gauge with a needle). */
+    private void applySpeedStyle() {
+        boolean analog = prefs.getInt(PREF_SPEED_STYLE, 0) == 1;
+        speedView.setVisibility(analog ? View.GONE : View.VISIBLE);
+        speedGauge.setVisibility(analog ? View.VISIBLE : View.GONE);
+    }
 
     private MapView mapView;
     private MapPicker mapPicker;
@@ -629,6 +650,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         applyMapShape();
         marker.setAlpha(prefs.getInt(PREF_MARKER_BRIGHTNESS, 100) / 100f);
         speedView = findViewById(R.id.speed_view);
+        speedGauge = findViewById(R.id.speed_gauge);
+        applySpeedStyle();
         clockView = findViewById(R.id.clock_view);
         EtaPanel eta = findViewById(R.id.eta_panel);
         etaPanel = eta;
@@ -639,7 +662,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         distanceView = eta.distance;
 
         board.addSlot("clock", "TIME", clockView, DEF_CLOCK);
-        board.addSlot("speed", "SPEED", speedView, DEF_SPEED);
+        board.addSlot("speed", "SPEED", findViewById(R.id.speed_box), DEF_SPEED);
         board.addSlot("map", "MAP", mapContainer, DEF_MAP);
         board.addSlot("status", "STATUS", statusView, DEF_STATUS);
         board.addSlot("battery", "BATTERY", batteryView, DEF_BATTERY);
@@ -985,7 +1008,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         }
         realFix = lastFix;
         savedTracker = routeTracker;
-        testDrive = new TestDrive(la, lo, brg, new TestDrive.Host() {
+        TestDrive.Host th = new TestDrive.Host() {
             @Override
             public void onTestFix(LocationTracker.Fix fix) {
                 handleFix(fix);
@@ -1000,7 +1023,9 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             public void onTestEnd() {
                 endTestDrive();
             }
-        });
+        };
+        testDrive = launchDemo ? TestDrive.launch(la, lo, brg, th) : new TestDrive(la, lo, brg, th);
+        launchDemo = false;
         Route r = testDrive.route();
         routeTracker = new RouteTracker(r);
         holoRoad.setRoute(r);
@@ -1906,6 +1931,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             }
             ui.postDelayed(() -> startTrackSim(at[0], at[1], at[2], sprint), 2500);
         }
+        if (debuggable && intent != null && intent.hasExtra("speed_style")) { // debug: 0 digital, 1 analog
+            prefs.edit().putInt(PREF_SPEED_STYLE, intent.getIntExtra("speed_style", 0)).apply();
+            intent.removeExtra("speed_style");
+            applySpeedStyle();
+        }
         if (debuggable && intent != null && intent.getStringExtra("track_cmd") != null) {
             String c = intent.getStringExtra("track_cmd"); // debug: run a sidebar action ("on", "off", "reset", ...)
             intent.removeExtra("track_cmd");
@@ -1926,6 +1956,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 testStartAt = null;
             }
         }
+        launchDemo = intent.getBooleanExtra("test_launch", false); // debug: the launch demo instead
+        intent.removeExtra("test_launch");
         ui.postDelayed(this::startTestDrive, 2500);
     }
 
@@ -1933,8 +1965,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private void endTestDrive() {
         testDrive = null;
         speedLimit = 0; // the practice road's sign goes with it
-        speedView.setBadge(0);
-        speedView.setAlert(false);
+        setSpeedBadge(0);
+        setSpeedAlert(false);
         if (hudMap != null) hudMap.setClock(null);
         routeTracker = savedTracker;
         savedTracker = null;
@@ -2229,6 +2261,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     @Override
     public void onSignalLost() {
         gpsLost = true;
+        if (testDrive != null) return; // a test drive or launch demo has its own speed; real GPS dropping out doesn't matter
         marker.setActive(false);
         showNoSpeed();
         updateStatus();
@@ -2241,7 +2274,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
      */
     private void updateStatus() {
         if (testDrive != null) {
-            statusView.setStatus(true, String.format(Locale.US, "TEST DRIVE \u00B7 %s \u00B7 %d s", testDrive.phase(), testDrive.secondsLeft()));
+            statusView.setStatus(true, String.format(Locale.US, "%s \u00B7 %s \u00B7 %d s", testDrive.isLaunch() ? "LAUNCH DEMO" : "TEST DRIVE", testDrive.phase(), testDrive.secondsLeft()));
             return;
         }
         boolean ready = false;
@@ -2400,10 +2433,12 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         int v = (int) Math.min(999, Math.round(kmh));
         int dim = v < 10 ? 2 : v < 100 ? 1 : 0; // leading zeros drawn dim, like "060"
         speedView.setText(String.format(Locale.US, "%03d", v), dim);
+        speedGauge.setSpeed(kmh);
     }
 
     private void showNoSpeed() {
         speedView.setText("   ");
+        speedGauge.setSpeed(Double.NaN);
     }
 
     private void showEta(double seconds, double meters) {
@@ -2471,6 +2506,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         segMirror.setOnSelectListener(this::setDisplayMode);
 
         segMap.setOptions("2D", "3D", "3D BETA", "3D V2");
+        SegmentedControl segSpeed = findViewById(R.id.seg_speed_style);
+        segSpeed.setOptions("DIGITAL", "ANALOG");
+        segSpeed.setSelectedIndex(prefs.getInt(PREF_SPEED_STYLE, 0));
+        segSpeed.setOnSelectListener(i -> {
+            prefs.edit().putInt(PREF_SPEED_STYLE, i).apply();
+            applySpeedStyle();
+        });
         segMap.setOnSelectListener(i -> {
             view3d = i >= 1;
             viewBeta = i == 2;
@@ -2574,6 +2616,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             saveLayout();
         });
         findViewById(R.id.btn_test_drive).setOnClickListener(v -> startTestDrive());
+        findViewById(R.id.btn_launch_demo).setOnClickListener(v -> {
+            launchDemo = true;
+            startTestDrive();
+        });
         findViewById(R.id.btn_save_home).setOnClickListener(v -> { if (destination != null) savePlace("home", destination); });
         findViewById(R.id.btn_save_work).setOnClickListener(v -> { if (destination != null) savePlace("work", destination); });
         findViewById(R.id.btn_offline).setOnClickListener(v -> saveMapOffline((TextView) v));

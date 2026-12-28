@@ -22,14 +22,28 @@
             android:padding="6dp"
             app:segText="88:88" />
 
-        <com.roadtrack.hud.ui.SevenSegmentView
-            android:id="@+id/speed_view"
+        <!-- Speed: digital (seven segments) or analog (gauge), one container on the board. -->
+        <FrameLayout
+            android:id="@+id/speed_box"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@color/hud_black"
-            android:padding="6dp"
-            app:segText="000"
-            app:segUnit="km/h" />
+            android:background="@color/hud_black">
+
+            <com.roadtrack.hud.ui.SevenSegmentView
+                android:id="@+id/speed_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/hud_black"
+                android:padding="6dp"
+                app:segText="000"
+                app:segUnit="km/h" />
+
+            <com.roadtrack.hud.ui.AnalogGaugeView
+                android:id="@+id/speed_gauge"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <!-- MapView is inserted at index 0 from code (TextureView mode). -->
         <FrameLayout
@@ -520,6 +534,16 @@
 
                 <com.roadtrack.hud.ui.SegmentedControl
                     android:id="@+id/seg_mirror"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="20dp"
+                    android:text="SPEEDOMETER" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_speed_style"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
 
@@ -1070,6 +1094,12 @@
                     style="@style/PanelRowButton"
                     android:drawableStart="@drawable/ic_map"
                     android:text="Run test drive" />
+
+                <TextView
+                    android:id="@+id/btn_launch_demo"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_map"
+                    android:text="Run launch demo (simulated)" />
 
                 <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
 

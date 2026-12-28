@@ -20,6 +20,9 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
 - **Presets:** MINE (your layout), ALL, FOCUS (big map and time), MAP only, SPEED only. Plus
   **Preset 1, 2 and 3**: three more layouts of your own. An empty one starts as a copy of the
   screen; anything you move, resize or hide while it is on is kept in that preset.
+- **Speedometer:** DIGITAL (seven segments) or ANALOG, a round gauge with a needle that
+  glides between GPS fixes. Its scale runs to 180 km/h and widens to 320 km/h above 165.
+  Choose it in the sidebar under Speedometer.
 - **Speed limit:** the road's limit from OpenStreetMap (where mapped) in a small sign beside
   the speed. The speed turns red 5 km/h over the limit, and Civvy says "Over the limit." once.
 - **Heat guard:** warns at 42 °C battery temperature; at 45 °C it dims the screen and pauses
@@ -118,6 +121,8 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     Do not race on public roads.
 - **Test drive:** a 20-second practice route in the sidebar, to see everything working
   without driving.
+- **Launch demo:** a simulated 0 to 330 km/h run on a straight strip, with a pause at every
+  gear change, to show off the speedometer. It is only a simulation, nothing to do on a road.
 
 ## Build and run
 
@@ -183,6 +188,7 @@ The software is provided without any warranty (see sections 15 and 16 of the [li
 | Screen, sidebar, presets, display modes | `MainActivity.java` |
 | Movable/resizable boxes | `ui/HudBoard.java` |
 | Seven-segment digits | `ui/SevenSegmentView.java` |
+| Analog speedometer | `ui/AnalogGaugeView.java` |
 | GPS and speed smoothing | `gps/LocationTracker.java` |
 | Map, route lines, follow camera | `map/HudMap.java`, `assets/hud_style.json` |
 | 3D road view (BETA pop-up and V2) | `ui/Road3DView.java`, `route/ClimbDetector.java` |
