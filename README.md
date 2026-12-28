@@ -17,7 +17,9 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
 - **Hills:** *3D BETA* opens a small 3D road pop-up before a real climb or descent.
   *3D V2* turns the whole map box into that 3D road. Both go back to the normal map when
   the road levels out.
-- **Presets:** MINE (your layout), ALL, FOCUS (big map and time), MAP only, SPEED only.
+- **Presets:** MINE (your layout), ALL, FOCUS (big map and time), MAP only, SPEED only. Plus
+  **Preset 1, 2 and 3**: three more layouts of your own. An empty one starts as a copy of the
+  screen; anything you move, resize or hide while it is on is kept in that preset.
 - **Speed limit:** the road's limit from OpenStreetMap (where mapped) in a small sign beside
   the speed. The speed turns red 5 km/h over the limit, and Civvy says "Over the limit." once.
 - **Heat guard:** warns at 42 °C battery temperature; at 45 °C it dims the screen and pauses
@@ -61,7 +63,8 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
       "Read all notifications" reads them all;
     - questions: what time is it, how long;
     - places: take me home, go to work;
-    - presets: activate focused mode, map mode, speed mode, my preset, activate all;
+    - presets: activate focused mode, map mode, speed mode, my preset, activate all,
+      preset one / two / three;
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status).
 - **Test drive:** a 20-second practice route in the sidebar, to see everything working

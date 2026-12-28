@@ -426,7 +426,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private void syncMusicBox() {
         if (musicView == null) return;
         String p = prefs.getString(PREF_PRESET, "mine");
-        board.setSlotVisible("music", musicMode() == MUSIC_BOX && ("mine".equals(p) || "all".equals(p)));
+        board.setSlotVisible("music", musicMode() == MUSIC_BOX && ("mine".equals(p) || "all".equals(p) || isSlot(p)));
     }
 
     private void setMusicMode(int mode) {
@@ -1181,6 +1181,18 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             "Speed only.",
     };
     private SegmentedControl segPreset;
+    // Preset 1, 2 and 3: layouts of your own, each saved separately from "mine".
+    private static final String[] SLOTS = {"slot1", "slot2", "slot3"};
+    private SegmentedControl segSlots;
+    private boolean slotJustMade;
+
+    private static boolean isSlot(String p) {
+        return p != null && p.startsWith("slot");
+    }
+
+    private static String slotKey(String slot) {
+        return "layout_" + slot;
+    }
 
     private String preset() {
         return prefs.getString(PREF_PRESET, "mine");
@@ -1190,10 +1202,19 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         segPreset = findViewById(R.id.seg_preset);
         segPreset.setOptions("MINE", "ALL", "FOCUS", "MAP", "SPEED");
         segPreset.setOnSelectListener(i -> setPreset(PRESETS[i]));
+        segSlots = findViewById(R.id.seg_slots);
+        segSlots.setOptions("PRESET 1", "PRESET 2", "PRESET 3");
+        segSlots.setOnSelectListener(i -> setPreset(SLOTS[i]));
     }
 
     /** Switches the HUD to a preset. "mine" is the saved layout; the others don't change it. */
     private void setPreset(String p) {
+        slotJustMade = false;
+        if (isSlot(p) && prefs.getString(slotKey(p), null) == null) {
+            // An empty preset starts as a copy of what is on the screen now.
+            prefs.edit().putString(slotKey(p), board.toJson()).apply();
+            slotJustMade = true;
+        }
         prefs.edit().putString(PREF_PRESET, p).apply();
         applyPresetLayout(p);
         updateEditBar();
@@ -1221,11 +1242,17 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                     board.setSlotVisible(k, true);
                 }
                 break;
+            case "slot1":
+            case "slot2":
+            case "slot3":
+                board.fromJson(prefs.getString(slotKey(p), prefs.getString(PREF_LAYOUT, null)));
+                break;
             default:
                 board.fromJson(prefs.getString(PREF_LAYOUT, null));
                 break;
         }
         syncMusicBox();
+        if (segPreset != null) syncMoreOptions();
     }
 
     // ------------------------------------------------------------ more options
@@ -1260,9 +1287,19 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         ((HudSlider) findViewById(R.id.slider_screen)).setValue(prefs.getInt(PREF_SCREEN, 0));
         ((ToggleSwitch) findViewById(R.id.toggle_turn_card)).setChecked(prefs.getBoolean(PREF_TURN_CARD, true), false);
         if (segPreset != null) {
-            segPreset.setSelectedIndex(java.util.Arrays.asList(PRESETS).indexOf(preset()));
-            ((TextView) findViewById(R.id.preset_note)).setText(
-                    PRESET_NOTES[Math.max(0, java.util.Arrays.asList(PRESETS).indexOf(preset()))]);
+            String p = preset();
+            segPreset.setSelectedIndex(java.util.Arrays.asList(PRESETS).indexOf(p)); // -1: a numbered preset
+            segSlots.setSelectedIndex(java.util.Arrays.asList(SLOTS).indexOf(p));
+            String note;
+            if (isSlot(p)) {
+                String n = p.substring(4);
+                note = slotJustMade
+                        ? "Preset " + n + " saved from what's on screen. Move, resize or hide boxes and they stay in Preset " + n + "."
+                        : "Preset " + n + ": your saved layout. Changes you make now are kept in Preset " + n + ".";
+            } else {
+                note = PRESET_NOTES[Math.max(0, java.util.Arrays.asList(PRESETS).indexOf(p))];
+            }
+            ((TextView) findViewById(R.id.preset_note)).setText(note);
         }
     }
 
@@ -2390,8 +2427,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     }
 
     private void saveLayout() {
-        // Moving, resizing or hiding a container while a preset is shown makes that your layout.
-        prefs.edit().putString(PREF_LAYOUT, board.toJson()).putString(PREF_PRESET, "mine").apply();
+        // In Preset 1, 2 or 3, changes stay in that preset. Otherwise, moving, resizing or hiding a
+        // container while a preset is shown makes that your layout.
+        String p = preset();
+        if (isSlot(p)) prefs.edit().putString(slotKey(p), board.toJson()).apply();
+        else prefs.edit().putString(PREF_LAYOUT, board.toJson()).putString(PREF_PRESET, "mine").apply();
         if (segPreset != null) syncMoreOptions();
     }
 

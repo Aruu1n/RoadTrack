@@ -55,7 +55,7 @@ public final class Civvy {
         /** "12 minutes, 4.2 kilometres." or null with no route. */
         String etaPhrase();
 
-        /** Switches the HUD preset: "focus", "all", "map", "speed" or "mine". */
+        /** Switches the HUD preset: "focus", "all", "map", "speed", "mine", or "slot1".."slot3". */
         void applyPreset(String preset);
 
         /** Shows or hides one HUD box: "clock", "speed", "battery", "eta", "map" or "status". */
@@ -1186,6 +1186,12 @@ public final class Civvy {
             if (lastMessage != null) read(lastMessage);
             else say("No messages.", true, null);
             return true;
+        }
+        // "Preset one / two / three" (also "first preset", "preset 2").
+        if (has(c, "preset")) {
+            if (has(c, "one", "first", "1")) return preset("slot1");
+            if (has(c, "two", "second", "2")) return preset("slot2");
+            if (has(c, "three", "third", "3")) return preset("slot3");
         }
         // Presets: "focus mode", "map mode", "speed mode", "my preset", "all".
         if (has(c, "focus", "focused")) return preset("focus");

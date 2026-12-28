@@ -52,7 +52,11 @@ public class SegmentedControl extends LinearLayout {
             t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             t.setGravity(Gravity.CENTER);
             t.setMinWidth(dp(44));
-            t.setPadding(dp(8), dp(9), dp(8), dp(9));
+            boolean many = labels.length > 4; // five short words in one row: tighter, never broken
+            t.setPadding(dp(many ? 2 : 8), dp(9), dp(many ? 2 : 8), dp(9));
+            t.setMaxLines(1);
+            if (many) t.setLetterSpacing(0.02f);
+            t.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
             final int index = i;
             t.setOnClickListener(v -> {
                 if (index == selected) return;
