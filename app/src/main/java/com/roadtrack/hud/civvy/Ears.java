@@ -48,6 +48,8 @@ final class Ears {
             "disable", "enable", "hide", "activate", "deactivate", "turn", "on", "off", "open", "close",
             "remove", "add", "and", "clock", "charge", "charging", "battery", "status", "focused",
             "preset", "mine", "e", "t", "time left",
+            "one", "four", "five", "six", "first", "second", "third", "fourth", "fifth", "sixth",
+            "number", "both", "done", "newest",
     };
 
     private final Context ctx;

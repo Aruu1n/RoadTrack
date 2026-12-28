@@ -27,6 +27,9 @@ import android.view.KeyEvent;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
@@ -129,6 +132,14 @@ public final class Civvy {
     private final ArrayDeque<Line> queue = new ArrayDeque<>();
     private Incoming asking;
     private Incoming lastMessage;
+    // "Hey Civvy, read notifications": recent messages, newest first, kept in memory only.
+    private final ArrayDeque<Incoming> history = new ArrayDeque<>();
+    private List<Incoming> choices;   // the numbered list just read out
+    private long chooseUntil;         // time to say a number
+    private int lastChosen = -1;
+    private static final int HISTORY_MAX = 15;
+    private static final int LIST_MAX = 6;
+    private static final long HISTORY_MS = 3 * 3_600_000L;
     private boolean speaking;
     private AudioFocusRequest focus;
     private ToneGenerator tones;
@@ -136,6 +147,7 @@ public final class Civvy {
     private static final class Incoming {
         String app, sender, group, text;
         int count = 1;
+        long when = System.currentTimeMillis();
     }
 
     /** One thing to say. */
@@ -364,8 +376,8 @@ public final class Civvy {
     /** Sidebar "Test": a pretend message, said with the current settings. */
     public void testMessage(String sender, String text) {
         Incoming m = new Incoming();
-        m.app = "Messenger";
-        m.sender = sender;
+        m.app = sender.contains("@") ? "Gmail" : "Messenger";
+        m.sender = cleanName(sender);
         m.text = text;
         announce(m);
     }
@@ -397,14 +409,15 @@ public final class Civvy {
     /** Called by {@link CivvyListener} for every notification the phone posts. */
     void onNotification(StatusBarNotification sbn) {
         try {
-            Incoming m = parse(sbn);
+            Incoming m = parse(sbn, true);
             if (m != null) ui.post(() -> bundle(m));
         } catch (Exception e) {
             Log.w(TAG, "could not read notification", e);
         }
     }
 
-    private Incoming parse(StatusBarNotification sbn) {
+    /** A chat message or email from this notification, or null. {@code fresh}: a new one (skip repeats). */
+    private Incoming parse(StatusBarNotification sbn, boolean fresh) {
         if (!isOn() || sbn.isOngoing()) return null;
         String appLabel = null;
         for (String[] a : APPS) {
@@ -455,7 +468,9 @@ public final class Civvy {
         if (group && conv != null) m.group = conv.toString();
         m.sender = cleanName(sender);
         m.text = text;
+        m.when = sbn.getPostTime();
         if (!allowed(m.sender)) return null;
+        if (!fresh) return m;
 
         // Ignore repeats: apps post the same message again when the chat updates.
         String key = m.sender + "|" + m.text;
@@ -516,6 +531,7 @@ public final class Civvy {
 
     private void announce(Incoming m) {
         lastMessage = m; // "Hey Civvy, read the notification" works even if it wasn't announced
+        remember(m);
         if (!voiceOn()) return;
         int privacy = prefs.getInt(PREF_PRIVACY, PRIVACY_HINT);
         String who = m.group != null ? m.group : m.sender;
@@ -602,7 +618,147 @@ public final class Civvy {
     }
 
     private void read(Incoming m) {
-        say(m.sender + ": " + readable(m.text), false, null);
+        read(m, null);
+    }
+
+    private void read(Incoming m, Runnable after) {
+        say(m.sender + ": " + readable(m.text), false, after);
+    }
+
+    // ------------------------------------------------------------ "read notifications"
+
+    /** One entry per conversation: a person (or group) on an app. */
+    private static String convo(Incoming m) {
+        return m.app + "|" + (m.group != null ? m.group : m.sender);
+    }
+
+    private void remember(Incoming m) {
+        String k = convo(m);
+        history.removeIf(h -> convo(h).equals(k));
+        history.addFirst(m);
+        while (history.size() > HISTORY_MAX) history.removeLast();
+    }
+
+    /**
+     * Recent messages, newest first: the ones Civvy saw while RoadTrack was open, plus any still
+     * in the phone's notification shade from before.
+     */
+    private List<Incoming> recent() {
+        Map<String, Incoming> byConvo = new LinkedHashMap<>();
+        long cutoff = System.currentTimeMillis() - HISTORY_MS;
+        for (Incoming m : history) {
+            if (m.when >= cutoff) byConvo.put(convo(m), m);
+        }
+        for (StatusBarNotification s : CivvyListener.active()) {
+            Incoming m = null;
+            try {
+                m = parse(s, false);
+            } catch (Exception ignored) {
+            }
+            if (m != null && !byConvo.containsKey(convo(m))) byConvo.put(convo(m), m);
+        }
+        List<Incoming> l = new ArrayList<>(byConvo.values());
+        l.sort((a, b) -> Long.compare(b.when, a.when));
+        return l.size() > LIST_MAX ? new ArrayList<>(l.subList(0, LIST_MAX)) : l;
+    }
+
+    private static String who(Incoming m) {
+        return m.group != null ? m.group : m.sender;
+    }
+
+    /** "Three messages. One, Maria on Messenger. Two, … Which one?" then waits for a number. */
+    private void listNotifications() {
+        List<Incoming> l = recent();
+        if (l.isEmpty()) {
+            say("No messages.", true, null);
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (l.size() == 1) {
+            sb.append("One message. ").append(who(l.get(0))).append(", on ").append(l.get(0).app).append(". Read it?");
+        } else {
+            sb.append(numberWord(l.size())).append(" messages. ");
+            for (int i = 0; i < l.size(); i++) {
+                sb.append(numberWord(i + 1)).append(", ").append(who(l.get(i))).append(" on ").append(l.get(i).app).append(". ");
+            }
+            sb.append("Which one?");
+        }
+        choices = l;
+        lastChosen = -1;
+        say(sb.toString(), false, this::openChoosing);
+    }
+
+    private void readAll(List<Incoming> l) {
+        if (l.isEmpty()) {
+            say("No messages.", true, null);
+            return;
+        }
+        for (Incoming m : l) read(m);
+    }
+
+    private void openChoosing() {
+        if (choices == null) return;
+        chooseUntil = SystemClock.elapsedRealtime() + ANSWER_MS;
+        final long until = chooseUntil;
+        if (ears == null) ears = new Ears(ctx, this::onHeard);
+        ears.start();
+        if (host != null) host.showListening(true);
+        ui.postDelayed(() -> {
+            if (chooseUntil == until) closeChoosing();
+        }, ANSWER_MS + 50);
+    }
+
+    private void closeChoosing() {
+        choices = null;
+        chooseUntil = 0;
+        endListening();
+    }
+
+    private static final String[][] NUMBERS = {
+            {"one", "first", "newest", "latest"}, {"two", "second"}, {"three", "third"},
+            {"four", "fourth"}, {"five", "fifth"}, {"six", "sixth"},
+    };
+
+    /** An answer to "Which one?": a number, "next", "all" or "stop". False if it wasn't one. */
+    private boolean choose(String phrase) {
+        if (choices == null) return false;
+        String p = " " + phrase + " ";
+        // A real command ("activate all", "map mode") is not an answer.
+        if (has(p, "activate", "mode", "show", "disable", "enable", "hide", "volume", "song")) return false;
+        if (has(p, "no", "skip", "cancel", "stop", "done", "never mind", "thank", "thanks")) {
+            closeChoosing();
+            tone(ToneGenerator.TONE_PROP_ACK);
+            return true;
+        }
+        if (has(p, "all", "both", "everything")) {
+            List<Incoming> l = choices;
+            closeChoosing();
+            readAll(l);
+            return true;
+        }
+        int idx = -1;
+        if (has(p, "next")) idx = lastChosen + 1;
+        else if (has(p, "last")) idx = choices.size() - 1;
+        else if (choices.size() == 1 && YES.matcher(phrase).find()) idx = 0;
+        else {
+            for (int i = 0; i < NUMBERS.length && idx < 0; i++) {
+                if (has(p, NUMBERS[i])) idx = i;
+            }
+        }
+        if (idx < 0) return false;
+        if (idx >= choices.size()) {
+            chooseUntil = 0;
+            String only = numberWord(choices.size()).toLowerCase(Locale.ROOT);
+            say("Only " + only + ".", true, this::openChoosing);
+            return true;
+        }
+        lastChosen = idx;
+        chooseUntil = 0; // the window opens again after reading
+        if (host != null) host.showListening(false);
+        Incoming m = choices.get(idx);
+        boolean more = idx < choices.size() - 1;
+        read(m, more ? this::openChoosing : this::closeChoosing);
+        return true;
     }
 
     // ------------------------------------------------------------ hearing
@@ -632,6 +788,8 @@ public final class Civvy {
                 return;
             }
         }
+        // Answer to "Which one?" (no name needed).
+        if (choices != null && now < chooseUntil && choose(phrase)) return;
         if (!commandsActive() && !simulating) return;
 
         // "Hey Civvy …", "Civvy …", or anything right after "Hey Civvy".
@@ -674,7 +832,13 @@ public final class Civvy {
             tone(ToneGenerator.TONE_PROP_ACK);
             return true;
         }
-        if (has(c, "read", "repeat", "notification", "notifications", "message", "messages", "texted")) {
+        // Several: "read notifications", "any messages", "read all notifications".
+        if (has(c, "notifications", "messages")) {
+            if (has(c, "all")) readAll(recent());
+            else listNotifications();
+            return true;
+        }
+        if (has(c, "read", "repeat", "notification", "message", "texted")) {
             if (lastMessage != null) read(lastMessage);
             else say("No messages.", true, null);
             return true;

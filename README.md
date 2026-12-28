@@ -24,7 +24,11 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?";
   - voice commands after "Hey Civvy":
     - music: next song, previous, pause, play, volume up / down;
-    - messages: "what is the notification", read it, quiet;
+    - messages: "what is the notification" or "read it" (the latest), quiet;
+    - "read notifications": Civvy lists up to six recent messages by number ("One, Maria on
+      Messenger. Two, …") and you answer "two", "the first one", "next one", "all" or "stop".
+      Messages still in the notification shade from before RoadTrack opened are included.
+      "Read all notifications" reads them all;
     - questions: what time is it, how long;
     - presets: activate focused mode, map mode, speed mode, my preset, activate all;
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
