@@ -61,6 +61,9 @@ public final class Civvy {
         /** Shows or hides one HUD box: "clock", "speed", "battery", "eta", "map" or "status". */
         void setBox(String box, boolean on);
 
+        /** A Civvy setting was changed by voice: refresh the sidebar. */
+        void civvyChanged();
+
         /** Message pop-up on the map: {@code who} over {@code text}, gone after {@code holdMs}. */
         void showNotice(String who, String text, int icon, long holdMs);
 
@@ -82,7 +85,7 @@ public final class Civvy {
     public static final String PREF_VOICE_ON = "civvy_voice_on";  // Civvy may speak at all
     public static final String PREF_ON = "civvy_on";              // announce messages
     public static final String PREF_VOICE = "civvy_voice";        // 0 Alba, 1 Cori, 2 phone voice
-    public static final String PREF_PRIVACY = "civvy_privacy";    // 0 sender, 1 hint, 2 ask first
+    public static final String PREF_PRIVACY = "civvy_privacy";    // 0 sender, 1 hint, 2 ask first, 3 read it
     public static final String PREF_DIRECTIONS = "civvy_directions";
     public static final String PREF_COMMANDS = "civvy_commands";
     public static final String PREF_POPUP = "civvy_popup";        // message pop-up on the HUD
@@ -91,7 +94,7 @@ public final class Civvy {
     public static final String PREF_APP_PREFIX = "civvy_app_";    // + app key
 
     public static final int VOICE_ALBA = 0, VOICE_CORI = 1, VOICE_PHONE = 2;
-    public static final int PRIVACY_SENDER = 0, PRIVACY_HINT = 1, PRIVACY_ASK = 2;
+    public static final int PRIVACY_SENDER = 0, PRIVACY_HINT = 1, PRIVACY_ASK = 2, PRIVACY_READ = 3;
 
     /** Chat apps Civvy knows. Key, label, package names. */
     public static final String[][] APPS = {
@@ -841,10 +844,19 @@ public final class Civvy {
     private void announce(Incoming m) {
         lastMessage = m; // "Hey Civvy, read the notification" works even if it wasn't announced
         remember(m);
-        popUp(m, false);
-        if (!voiceOn()) return;
         int privacy = prefs.getInt(PREF_PRIVACY, PRIVACY_HINT);
         String who = m.group != null ? m.group : m.sender;
+        String words = privacy == PRIVACY_READ ? readable(m.text) : "";
+        popUp(m, !words.isEmpty());
+        if (!voiceOn()) return;
+        if (!words.isEmpty()) {
+            // Read it straight away: "Maria, on Messenger: are you on your way?"
+            // In a group, who wrote it too: "Family, on Messenger. Maria: dinner's ready."
+            String lead = m.group != null ? who + ", on " + m.app + ". " + m.sender + ": " : who + ", on " + m.app + ": ";
+            if (m.count > 1) lead = who + ", on " + m.app + ". " + numberWord(m.count) + " messages. The last one: ";
+            say(lead + words, false, null);
+            return;
+        }
         String head = who + ", on " + m.app + ".";
         if (privacy == PRIVACY_ASK && hasMic(ctx)) {
             say(head + " Read it?", false, () -> expectAnswer(m));
@@ -1231,6 +1243,13 @@ public final class Civvy {
             tone(ToneGenerator.TONE_PROP_ACK);
             return true;
         }
+        // Whether new messages are read out in full ("read messages out loud") or not.
+        if (has(c, "stop reading", "don't read", "dont read", "do not read", "just say who", "stop reading messages")) {
+            return setPrivacy(PRIVACY_HINT, "Okay, I'll just say who it's from.");
+        }
+        if (has(c, "out loud", "aloud", "always read", "read full", "read the whole", "read whole")) {
+            return setPrivacy(PRIVACY_READ, "Okay, I'll read new messages out loud.");
+        }
         // Several: "read notifications", "any messages", "read all notifications".
         if (has(c, "notifications", "messages")) {
             if (has(c, "all")) readAll(recent());
@@ -1321,6 +1340,14 @@ public final class Civvy {
     private boolean preset(String p) {
         if (host != null) host.applyPreset(p);
         tone(ToneGenerator.TONE_PROP_ACK);
+        return true;
+    }
+
+    private boolean setPrivacy(int level, String reply) {
+        prefs.edit().putInt(PREF_PRIVACY, level).apply();
+        if (host != null) host.civvyChanged();
+        tone(ToneGenerator.TONE_PROP_ACK);
+        say(reply, false, null);
         return true;
     }
 

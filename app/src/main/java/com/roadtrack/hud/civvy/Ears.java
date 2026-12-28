@@ -54,6 +54,7 @@ final class Ears {
             "ignore", "pick", "hang", "home", "work", "take", "me", "to", "i", "am", "spotify",
             "start", "line", "set", "mark", "finish", "lap", "laps", "timer", "race", "best", "fastest",
             "exit", "end", "reset", "clear", "session", "point", "points", "here", "delete", "view", "shape", "mute", "unmute", "un", "sector", "sectors", "discard", "understand", "understood", "run", "edit", "editor", "draw",
+            "out", "loud", "aloud", "always", "full", "whole", "reading", "don't", "dont", "do", "not", "just", "say",
     };
 
     private final Context ctx;

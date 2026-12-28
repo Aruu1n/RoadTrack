@@ -42,7 +42,9 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
 - **Civvy (offline voice):**
   - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
   - message announcements that stay discreet (Messenger, WhatsApp, Messages, Telegram, Viber,
-    Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?". Emoji and smileys
+    Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?". Under Civvy → Say
+    you choose WHO, + HINT, ASK FIRST or READ IT, which reads every message out loud
+    ("Maria, on Messenger: are you on your way?"; anyone in the car hears it). Emoji and smileys
     are never read aloud. A busy group chat is spoken once every 5 minutes, but each new message
     still pops up. Replies you send (for example from a Messenger chat head) are not announced;
   - a message pop-up at the top of the map, styled like the next-road card: who and the app
@@ -56,7 +58,8 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     - "play Spotify": resumes the last song Spotify played. If Spotify is closed, RoadTrack
       opens it for a moment, comes straight back to the HUD, and the music starts a few
       seconds later;
-    - messages: "what is the notification" or "read it" (the latest), quiet;
+    - messages: "what is the notification" or "read it" (the latest), quiet; "read messages
+      out loud" turns on READ IT, "stop reading messages" goes back to who + hint;
     - "read notifications": Civvy lists up to six recent messages by number ("One, Maria on
       Messenger. Two, …") and you answer "two", "the first one", "next one", "all" or "stop".
       Messages still in the notification shade from before RoadTrack opened are included.

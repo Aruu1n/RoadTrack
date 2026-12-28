@@ -1455,6 +1455,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             "Says only who wrote and where: \"Maria, on Messenger.\"",
             "Adds what kind of message it is, never its words: \"Maria, on Messenger. A question.\"",
             "Asks first: \"Maria, on Messenger. Read it?\" Answer \"read\" or \"skip\".",
+            "Reads every message out loud: \"Maria, on Messenger: are you on your way?\" Anyone in the car will hear it.",
     };
 
     private IndicatorDot listenDot;
@@ -1471,6 +1472,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             @Override
             public void applyPreset(String preset) {
                 setPreset(preset);
+            }
+
+            @Override
+            public void civvyChanged() {
+                syncCivvy();
             }
 
             @Override
@@ -1544,7 +1550,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         findViewById(R.id.btn_civvy_access).setOnClickListener(v -> openCivvyAccess());
 
         SegmentedControl privacy = findViewById(R.id.seg_civvy_privacy);
-        privacy.setOptions("WHO", "WHO + HINT", "ASK FIRST");
+        privacy.setOptions("WHO", "+ HINT", "ASK FIRST", "READ IT");
         privacy.setOnSelectListener(i -> {
             prefs.edit().putInt(Civvy.PREF_PRIVACY, i).apply();
             syncCivvy();
