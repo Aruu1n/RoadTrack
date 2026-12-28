@@ -22,9 +22,13 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
   - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
   - chat message announcements that stay discreet: "Maria, on Messenger. A question.",
     or "…Read it?";
-  - voice commands after "Hey Civvy": next song, previous, pause, play, volume up / down,
-    read it, quiet, what time is it, how long, focus mode, map only, speed only, show all,
-    my layout.
+  - voice commands after "Hey Civvy":
+    - music: next song, previous, pause, play, volume up / down;
+    - messages: "what is the notification", read it, quiet;
+    - questions: what time is it, how long;
+    - presets: activate focused mode, map mode, speed mode, my preset, activate all;
+    - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
+      ETA, map, status).
 - **Test drive:** a 20-second practice route in the sidebar, to see everything working
   without driving.
 

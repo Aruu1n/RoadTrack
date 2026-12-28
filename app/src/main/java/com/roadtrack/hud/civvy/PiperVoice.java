@@ -99,7 +99,7 @@ final class PiperVoice {
                 if (pcm == null) {
                     long t = System.currentTimeMillis();
                     GeneratedAudio a = tts.generate(text, 0, 1.0f);
-                    pcm = a.getSamples();
+                    pcm = louder(a.getSamples());
                     Log.i(TAG, "made " + Private.text(text) + " in " + (System.currentTimeMillis() - t) + " ms ("
                             + (pcm.length * 1000L / Math.max(1, a.getSampleRate())) + " ms of speech)");
                     if (cacheIt) synchronized (cache) {
@@ -123,13 +123,30 @@ final class PiperVoice {
                 synchronized (cache) {
                     if (cache.containsKey(text)) return;
                 }
-                float[] pcm = tts.generate(text, 0, 1.0f).getSamples();
+                float[] pcm = louder(tts.generate(text, 0, 1.0f).getSamples());
                 synchronized (cache) {
                     cache.put(text, pcm);
                 }
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    /**
+     * Piper speaks at about -26 dB, too quiet for a car. Bring the loudest point to full scale,
+     * then round off the peaks (a soft limiter) so the whole line is about 18 dB louder
+     * without clipping.
+     */
+    static float[] louder(float[] pcm) {
+        float peak = 0f;
+        for (float v : pcm) peak = Math.max(peak, Math.abs(v));
+        if (peak < 1e-4f) return pcm;
+        final double drive = 3.0, norm = Math.tanh(drive);
+        float gain = 0.98f / peak;
+        for (int i = 0; i < pcm.length; i++) {
+            pcm[i] = (float) (Math.tanh(drive * pcm[i] * gain) / norm);
+        }
+        return pcm;
     }
 
     private boolean play(float[] pcm, int rate, int gen) throws InterruptedException {

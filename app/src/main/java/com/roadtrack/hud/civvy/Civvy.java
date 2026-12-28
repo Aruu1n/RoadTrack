@@ -53,6 +53,9 @@ public final class Civvy {
         /** Switches the HUD preset: "focus", "all", "map", "speed" or "mine". */
         void applyPreset(String preset);
 
+        /** Shows or hides one HUD box: "clock", "speed", "battery", "eta", "map" or "status". */
+        void setBox(String box, boolean on);
+
         /** Shows or hides the small "listening" light. */
         void showListening(boolean on);
     }
@@ -504,8 +507,8 @@ public final class Civvy {
     // ------------------------------------------------------------ what Civvy says
 
     private void announce(Incoming m) {
+        lastMessage = m; // "Hey Civvy, read the notification" works even if it wasn't announced
         if (!voiceOn()) return;
-        lastMessage = m;
         int privacy = prefs.getInt(PREF_PRIVACY, PRIVACY_HINT);
         String who = m.group != null ? m.group : m.sender;
         String head = who + ", on " + m.app + ".";
@@ -629,7 +632,8 @@ public final class Civvy {
             int i = p.indexOf(" " + n + " ");
             if (i >= 0) {
                 String before = p.substring(0, i).trim();
-                if (before.isEmpty() || before.equals("hey") || before.equals("ok") || before.equals("okay")) {
+                // "hey" sometimes comes through as "e" or "a".
+                if (before.isEmpty() || before.matches("hey|ok|okay|e|a|the")) {
                     rest = p.substring(i + n.length() + 2).trim();
                     break;
                 }
@@ -662,23 +666,44 @@ public final class Civvy {
             tone(ToneGenerator.TONE_PROP_ACK);
             return true;
         }
-        if (has(c, "read", "repeat")) {
+        if (has(c, "read", "repeat", "notification", "notifications", "message", "messages", "texted")) {
             if (lastMessage != null) read(lastMessage);
             else say("No messages.", true, null);
             return true;
         }
-        if (has(c, "map only")) return preset("map");
+        // Presets: "focus mode", "map mode", "speed mode", "my preset", "all".
+        if (has(c, "focus", "focused")) return preset("focus");
+        if (has(c, "my preset", "my layout", "layout", "mine")) return preset("mine");
+        if (has(c, "map mode", "map only")) return preset("map");
+        if (has(c, "speed mode", "speed only", "speedometer mode", "speedometer only")) return preset("speed");
+        if (has(c, "all", "everything")) return preset("all");
+        // Boxes: "disable time", "hide the map", "enable charge and eta".
+        Boolean on = has(c, "disable", "hide", "remove", "turn off", "close", "deactivate", "off") ? Boolean.FALSE
+                : has(c, "enable", "show", "activate", "turn on", "open", "add", "on") ? Boolean.TRUE : null;
+        if (on != null) {
+            boolean any = false;
+            for (String[] b : BOXES) {
+                for (int i = 1; i < b.length; i++) {
+                    if (has(c, b[i])) {
+                        if (host != null) host.setBox(b[0], on);
+                        any = true;
+                        break;
+                    }
+                }
+            }
+            if (any) {
+                tone(ToneGenerator.TONE_PROP_ACK);
+                return true;
+            }
+        }
         if (has(c, "speed", "speedometer")) return preset("speed");
-        if (has(c, "focus")) return preset("focus");
-        if (has(c, "show all", "everything", "all")) return preset("all");
-        if (has(c, "my layout", "layout")) return preset("mine");
         if (has(c, "volume up", "louder")) return volume(AudioManager.ADJUST_RAISE);
         if (has(c, "volume down", "quieter", "softer")) return volume(AudioManager.ADJUST_LOWER);
         if (has(c, "next", "skip")) return media(KeyEvent.KEYCODE_MEDIA_NEXT);
         if (has(c, "previous", "last song", "go back", "back")) return media(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
         if (has(c, "pause", "stop")) return media(KeyEvent.KEYCODE_MEDIA_PAUSE);
         if (has(c, "play", "resume", "music")) return media(KeyEvent.KEYCODE_MEDIA_PLAY);
-        if (has(c, "how long", "how far", "eta", "arrival", "time left")) {
+        if (has(c, "how long", "how far", "eta", "e t a", "arrival", "time left")) {
             String e = host != null ? host.etaPhrase() : null;
             say(e != null ? e : "No route.", e == null, null);
             return true;
@@ -690,6 +715,16 @@ public final class Civvy {
         }
         return false;
     }
+
+    /** HUD boxes and the words for them. */
+    private static final String[][] BOXES = {
+            {"clock", "time", "clock"},
+            {"speed", "speed", "speedometer"},
+            {"battery", "charge", "charging", "battery"},
+            {"eta", "eta", "e t a", "e t", "t a", "t hey", "arrival", "time left"},
+            {"map", "map"},
+            {"status", "status"},
+    };
 
     /** True if the padded phrase contains any of these whole words / word groups. */
     private static boolean has(String c, String... words) {

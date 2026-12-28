@@ -44,6 +44,10 @@ final class Ears {
             "what", "time", "is", "how", "long", "far", "left", "eta", "arrival",
             "map", "only", "speed", "speedometer", "focus", "mode", "show", "all", "everything", "my", "layout",
             "three", "two", "d", "beta", "normal", "thank", "you", "thanks", "cancel",
+            "the", "a", "notification", "notifications", "new", "latest", "any", "who", "texted",
+            "disable", "enable", "hide", "activate", "deactivate", "turn", "on", "off", "open", "close",
+            "remove", "add", "and", "clock", "charge", "charging", "battery", "status", "focused",
+            "preset", "mine", "e", "t", "time left",
     };
 
     private final Context ctx;

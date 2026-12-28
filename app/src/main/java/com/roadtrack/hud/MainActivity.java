@@ -688,6 +688,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             }
 
             @Override
+            public void setBox(String box, boolean on) {
+                board.setSlotVisible(box, on);
+                saveLayout(); // like the sidebar switches: the result becomes "my layout"
+                updateEditBar();
+            }
+
+            @Override
             public void showListening(boolean on) {
                 listenDot.show(on);
             }
