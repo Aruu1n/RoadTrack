@@ -78,6 +78,14 @@
                 android:layout_gravity="top|start"
                 android:layout_margin="10dp" />
 
+            <!-- Now-playing pop-up: the album cover, song and artist. Same spot as the message pop-up. -->
+            <com.roadtrack.hud.ui.NowPlayingView
+                android:id="@+id/music_card"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="10dp" />
+
             <!-- Green dot: blinks when 3D BETA switches the hologram on, stays while it is on. -->
             <com.roadtrack.hud.ui.IndicatorDot
                 android:id="@+id/beta_dot"

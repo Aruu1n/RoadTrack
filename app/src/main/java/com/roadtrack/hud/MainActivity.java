@@ -445,13 +445,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 @Override
                 public void onUpdate(NowPlaying.Track t) {
                     musicView.setTrack(t);
+                    if (musicCard.getVisibility() == View.VISIBLE && t != null) musicCard.setTrack(t); // cover arrives late
                 }
 
                 @Override
                 public void onNewSong(NowPlaying.Track t) {
                     if (musicMode() != MUSIC_POPUP) return;
-                    String line = t.artist.isEmpty() ? t.app : t.app.isEmpty() ? t.artist : t.artist + " \u00B7 " + t.app;
-                    noticeView.show(t.title, line, NoticeView.MUSIC, 6_000);
+                    musicCard.show(t, 6_000);
                 }
             });
         }
@@ -512,6 +512,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private VehicleMarkerView marker;
     private com.roadtrack.hud.ui.TurnBannerView turnBanner;
     private com.roadtrack.hud.ui.NoticeView noticeView;
+    private NowPlayingView musicCard; // the now-playing pop-up
     private com.roadtrack.hud.ui.Road3DView road3d;
     private boolean popupOpen = false;
     private long routeShownAt = 0; // when the current route appeared: its first road is shown briefly
@@ -602,6 +603,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         marker = findViewById(R.id.vehicle_marker);
         turnBanner = findViewById(R.id.turn_banner);
         noticeView = findViewById(R.id.notice);
+        musicCard = findViewById(R.id.music_card);
+        musicCard.setCard(true);
         road3d = findViewById(R.id.road3d);
         road3dMap = findViewById(R.id.road3d_map);
         applyMapShape();
@@ -1018,6 +1021,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
             @Override
             public void showNotice(String who, String text, int icon, long holdMs) {
+                musicCard.hide(); // a message wins the spot
                 noticeView.show(who, text, icon, holdMs);
             }
 
@@ -1494,6 +1498,15 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             noticeView.setMaxWidthPx(Math.round(Math.max(mapW * 0.6f, Math.min(mapW - 60 * d, 320 * d))));
         }
         if (!nWas.equals(place(nlp))) noticeView.setLayoutParams(nlp);
+        // The now-playing pop-up takes the same spot.
+        android.widget.FrameLayout.LayoutParams mlp = (android.widget.FrameLayout.LayoutParams) musicCard.getLayoutParams();
+        String mWas = place(mlp);
+        mlp.gravity = nlp.gravity;
+        mlp.leftMargin = nlp.leftMargin;
+        mlp.topMargin = nlp.topMargin;
+        musicCard.setMaxWidthPx(prefs.getBoolean(PREF_MAP_CIRCLE, false)
+                ? Math.round(Math.min(mapW, mapH) / 2f * 1.25f) : Math.round(mapW - 20 * d));
+        if (!mWas.equals(place(mlp))) musicCard.setLayoutParams(mlp);
         if (hudMap != null) {
             hudMap.setVehicleAnchor(y, mapH);
             hudMap.refresh();

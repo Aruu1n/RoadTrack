@@ -4,6 +4,10 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.net.Uri;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
@@ -27,6 +31,8 @@ public final class NowPlaying {
         public final boolean playing;
         public final long positionMs, durationMs; // -1 when unknown
         public final long atElapsed;               // SystemClock.elapsedRealtime of positionMs
+        public Bitmap art;                         // the album cover, or null
+        public int accent;                         // a bright colour from the cover (0 = none)
 
         Track(String title, String artist, String app, boolean playing, long positionMs, long durationMs, long atElapsed) {
             this.title = title;
@@ -135,9 +141,25 @@ public final class NowPlaying {
     }
 
     private static boolean isPlaying(MediaController c) {
-        if (c == null) return false;
-        PlaybackState s = c.getPlaybackState();
-        return s != null && s.getState() == PlaybackState.STATE_PLAYING;
+        return c != null && playingState(c.getPlaybackState());
+    }
+
+    /** Playing, or about to play again (loading or skipping to the next song): not "paused". */
+    private static boolean playingState(PlaybackState s) {
+        if (s == null) return false;
+        switch (s.getState()) {
+            case PlaybackState.STATE_PLAYING:
+            case PlaybackState.STATE_BUFFERING:
+            case PlaybackState.STATE_CONNECTING:
+            case PlaybackState.STATE_SKIPPING_TO_NEXT:
+            case PlaybackState.STATE_SKIPPING_TO_PREVIOUS:
+            case PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM:
+            case PlaybackState.STATE_FAST_FORWARDING:
+            case PlaybackState.STATE_REWINDING:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /** Follows the playing session, or else the most recent one. */
@@ -194,11 +216,123 @@ public final class NowPlaying {
             if (dur <= 0) dur = -1;
         }
         PlaybackState s = c.getPlaybackState();
-        boolean playing = s != null && s.getState() == PlaybackState.STATE_PLAYING;
+        boolean playing = playingState(s);
         long pos = s != null ? s.getPosition() : -1;
         long at = s != null ? s.getLastPositionUpdateTime() : 0;
         if (at <= 0) at = android.os.SystemClock.elapsedRealtime();
-        return new Track(title, artist, appName(c.getPackageName()), playing, pos, dur, at);
+        Track t = new Track(title, artist, appName(c.getPackageName()), playing, pos, dur, at);
+        if (m != null) {
+            t.art = cover(m);
+            t.accent = accentOf(t.art);
+        }
+        return t;
+    }
+
+    // ------------------------------------------------------------ album cover
+
+    private Bitmap lastArt;
+    private int lastAccent;
+    private String uriWanted;   // a cover being loaded from a link
+    private String uriLoaded;
+    private Bitmap uriArt;
+    private final java.util.concurrent.ExecutorService loader = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** The cover the player gives: a picture in the metadata, or a link to one (loaded once, in the background). */
+    private Bitmap cover(MediaMetadata m) {
+        for (String k : new String[]{MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_ART,
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
+            Bitmap b = m.getBitmap(k);
+            if (b != null && !b.isRecycled()) return b;
+        }
+        String uri = null;
+        for (String k : new String[]{MediaMetadata.METADATA_KEY_ALBUM_ART_URI, MediaMetadata.METADATA_KEY_ART_URI,
+                MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI}) {
+            String u = m.getString(k);
+            if (u != null && !u.isEmpty()) {
+                uri = u;
+                break;
+            }
+        }
+        if (uri == null) return null;
+        if (uri.equals(uriLoaded)) return uriArt;
+        if (!uri.equals(uriWanted)) {
+            uriWanted = uri;
+            final String want = uri;
+            loader.execute(() -> {
+                Bitmap b = load(want);
+                ui.post(() -> {
+                    if (!want.equals(uriWanted)) return;
+                    uriLoaded = want;
+                    uriArt = b;
+                    if (running) report();
+                });
+            });
+        }
+        return null;
+    }
+
+    private Bitmap load(String uri) {
+        try {
+            Uri u = Uri.parse(uri);
+            String s = u.getScheme();
+            java.io.InputStream in;
+            if ("content".equals(s) || "file".equals(s) || "android.resource".equals(s)) {
+                in = ctx.getContentResolver().openInputStream(u);
+            } else if ("https".equals(s) || "http".equals(s)) {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
+                c.setConnectTimeout(5000);
+                c.setReadTimeout(5000);
+                in = c.getInputStream();
+            } else {
+                return null;
+            }
+            try (java.io.InputStream i = in) {
+                Bitmap b = BitmapFactory.decodeStream(i);
+                if (b != null && b.getWidth() > 400) {
+                    b = Bitmap.createScaledBitmap(b, 400, Math.max(1, b.getHeight() * 400 / b.getWidth()), true);
+                }
+                return b;
+            }
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** The most colourful bright tone of the cover, made light enough to read on black. 0 if grey. */
+    private int accentOf(Bitmap art) {
+        if (art == null) return 0;
+        if (art == lastArt) return lastAccent;
+        int best = 0;
+        float bestScore = 0;
+        try {
+            Bitmap small = Bitmap.createScaledBitmap(art.getConfig() == Bitmap.Config.HARDWARE
+                    ? art.copy(Bitmap.Config.ARGB_8888, false) : art, 24, 24, true);
+            float[] hsv = new float[3];
+            for (int y = 0; y < 24; y++) {
+                for (int x = 0; x < 24; x++) {
+                    Color.colorToHSV(small.getPixel(x, y), hsv);
+                    if (hsv[2] < 0.30f) continue;
+                    float score = hsv[1] * (0.4f + hsv[2]);
+                    if (score > bestScore) {
+                        bestScore = score;
+                        best = small.getPixel(x, y);
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            best = 0;
+        }
+        int out = 0;
+        if (bestScore > 0.25f) {
+            float[] hsv = new float[3];
+            Color.colorToHSV(best, hsv);
+            hsv[1] = Math.min(hsv[1], 0.75f);
+            hsv[2] = Math.max(hsv[2], 0.92f);
+            out = Color.HSVToColor(hsv);
+        }
+        lastArt = art;
+        lastAccent = out;
+        return out;
     }
 
     private static String str(MediaMetadata m, String key) {

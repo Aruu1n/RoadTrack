@@ -27,9 +27,10 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
   or say "Hey Civvy, take me home" / "go to work".
 - **Trip summary** on arrival: distance, time and average speed.
 - **Now playing:** when music starts or the song changes (Spotify, YouTube Music or any
-  player), a card with the song and artist slides onto the map and fades away. Turn on
-  **Now playing** in the box list to get a NOW PLAYING box instead, with a progress line, that
-  you can move and resize like the others. (Also under NOW PLAYING: POP-UP, BOX or OFF.)
+  player), a card with the album cover, song and artist slides onto the map and fades away.
+  Turn on **Now playing** in the box list to get a NOW PLAYING box instead, which you can move
+  and resize like the others. Both show the cover, a progress line in a colour taken from the
+  cover, and the time left. (Also under NOW PLAYING: POP-UP, BOX or OFF.)
 - **Keeps navigating with the screen off** or another app in front (a "RoadTrack is
   navigating" notification shows while a route is on).
 - **Offline map:** saves the map around the route (or 15 km around you), about 5 MB for a city,
