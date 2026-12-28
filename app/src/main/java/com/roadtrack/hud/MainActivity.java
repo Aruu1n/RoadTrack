@@ -24,6 +24,7 @@ import android.text.format.DateFormat;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -33,6 +34,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ImageView;
 import com.roadtrack.hud.ui.HudSlider;
 import com.roadtrack.hud.ui.IndicatorDot;
 import com.roadtrack.hud.ui.MapFadeView;
@@ -62,6 +65,11 @@ import com.roadtrack.hud.route.FallbackRouter;
 import com.roadtrack.hud.route.EtaCalibrator;
 import com.roadtrack.hud.route.ValhallaRouter;
 import com.roadtrack.hud.sim.TestDrive;
+import com.roadtrack.hud.sim.TrackSim;
+import com.roadtrack.hud.track.LapTimer;
+import com.roadtrack.hud.track.Track;
+import com.roadtrack.hud.track.TrackMode;
+import com.roadtrack.hud.ui.TrackScreen;
 import com.roadtrack.hud.ui.EtaPanel;
 import com.roadtrack.hud.ui.HudBoard;
 import com.roadtrack.hud.ui.SegmentedControl;
@@ -189,6 +197,9 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private boolean carShifted = false;
     // Sidebar test drive: while it runs, real GPS fixes and battery updates are held back.
     private TestDrive testDrive;
+    private TrackMode track;
+    private TrackScreen trackScreen;
+    private TrackSim trackSim; // debug: simulated laps
     private RouteTracker savedTracker;
     private LocationTracker.Fix realFix;
     private HudSlider sliderFade;
@@ -992,6 +1003,217 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         if (hudMap != null) hudMap.setClock(testDrive::clockMs);
     }
 
+    // ------------------------------------------------------------ track mode
+
+    private void setupTrack() {
+        trackScreen = new TrackScreen(this);
+        ViewGroup root = (ViewGroup) hudRoot;
+        // Over the HUD and its pop-ups, under the sidebar.
+        root.addView(trackScreen, root.indexOfChild(road3d) + 1,
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        trackScreen.setVisibility(View.GONE);
+        track = new TrackMode(prefs, new TrackMode.Host() {
+            @Override
+            public void onTrackChanged() {
+                if (trackScreen.getVisibility() == View.VISIBLE) trackScreen.refresh();
+                if (editPanel.getVisibility() == View.VISIBLE) syncTrackPanel();
+            }
+
+            @Override
+            public void sayLap(String text) {
+                if (prefs.getBoolean(TrackMode.PREF_CALLOUTS, true)) civvy.sayLap(text);
+            }
+        });
+        trackScreen.bind(track, new TrackScreen.Actions() {
+            @Override
+            public void onSetStart() {
+                trackScreen.showMessage(track.setStartHere(), 4000);
+            }
+
+            @Override
+            public void onSetFinish() {
+                trackScreen.showMessage(track.setFinishHere(), 4000);
+            }
+        });
+
+        findViewById(R.id.btn_track).setOnClickListener(v -> setTrackMode(!track.isOn()));
+        findViewById(R.id.btn_track_mode).setOnClickListener(v -> setTrackMode(!track.isOn()));
+        SegmentedControl type = findViewById(R.id.seg_track_type);
+        type.setOptions("CIRCUIT", "A TO B");
+        type.setOnSelectListener(i -> track.setSprint(i == 1));
+        findViewById(R.id.btn_track_start).setOnClickListener(v -> toast(track.setStartHere()));
+        findViewById(R.id.btn_track_finish).setOnClickListener(v -> toast(track.setFinishHere()));
+        findViewById(R.id.btn_track_reset).setOnClickListener(v -> {
+            track.resetLaps();
+            toast("Laps cleared");
+        });
+        findViewById(R.id.btn_track_delete).setOnClickListener(v -> {
+            Track t = track.track();
+            if (t == null) return;
+            new android.app.AlertDialog.Builder(this)
+                    .setMessage("Delete " + t.name + " and its lap records?")
+                    .setPositiveButton("Delete", (d, w) -> {
+                        track.deleteCurrent();
+                        toast(t.name + " deleted");
+                    })
+                    .setNegativeButton("Keep", null)
+                    .show();
+        });
+        ToggleSwitch voice = findViewById(R.id.toggle_track_voice);
+        voice.setChecked(prefs.getBoolean(TrackMode.PREF_CALLOUTS, true), false);
+        voice.setOnCheckedChangeListener(on -> prefs.edit().putBoolean(TrackMode.PREF_CALLOUTS, on).apply());
+        if (prefs.getBoolean(TrackMode.PREF_ON, false)) setTrackMode(true);
+    }
+
+    private void setTrackMode(boolean on) {
+        if (!on && trackSim != null) trackSim.stop();
+        if (on && testDrive != null) testDrive.stop();
+        LapTimer.Lap best = track.timer().sessionBest();
+        int laps = track.timer().laps().size();
+        track.setOn(on);
+        trackScreen.setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on && lastFix != null && !lastFix.network) {
+            track.update(lastFix.lat, lastFix.lon, lastFix.speedKmh, lastFix.bearing, lastFix.elapsedMs);
+        }
+        if (!on && best != null) {
+            toast(laps + (laps == 1 ? " lap" : " laps") + ", best " + TrackMode.format(best.ms));
+        }
+        syncTrackPanel();
+    }
+
+    /** The sidebar's track section, kept in step with the track mode. */
+    private void syncTrackPanel() {
+        if (track == null) return;
+        boolean on = track.isOn();
+        ((ImageView) findViewById(R.id.btn_track)).setColorFilter(on ? 0xFF2F80FF : 0xFF8A9199);
+        TextView btn = findViewById(R.id.btn_track_mode);
+        btn.setText(on ? "Exit track mode" : "Start track mode");
+        findViewById(R.id.track_controls).setVisibility(on ? View.VISIBLE : View.GONE);
+        if (!on) return;
+        Track t = track.track();
+        boolean sprint = track.sprint();
+        ((SegmentedControl) findViewById(R.id.seg_track_type)).setSelectedIndex(sprint ? 1 : 0);
+        ((TextView) findViewById(R.id.track_type_note)).setText(sprint
+                ? "A to B: set the start line, drive, and set the finish line at the end. Every run after is timed."
+                : "Circuit: set one line. Every time you cross it in the same direction is a lap. Lap 1 maps the track.");
+        findViewById(R.id.btn_track_finish).setVisibility(sprint ? View.VISIBLE : View.GONE);
+        findViewById(R.id.btn_track_delete).setVisibility(t != null ? View.VISIBLE : View.GONE);
+
+        StringBuilder info = new StringBuilder();
+        if (t == null) {
+            info.append(track.pendingStart() ? "Start line marked: drive off through it." : "No track yet: set a start line.");
+        } else {
+            info.append(t.name).append(t.lengthM > 0 ? String.format(Locale.US, " \u00B7 %.2f km", t.lengthM / 1000) : "");
+            if (t.bestMs > 0) info.append("\nBest ").append(TrackMode.format(t.bestMs));
+            if (t.idealMs() > 0 && !t.sprint) info.append("  \u00B7  ideal ").append(TrackMode.format(t.idealMs()));
+            List<LapTimer.Lap> laps = track.timer().laps();
+            if (!laps.isEmpty()) {
+                info.append("\n\nThis session");
+                for (LapTimer.Lap l : laps) {
+                    info.append(String.format(Locale.US, "\n%2d   %s   %s   %d km/h", l.number, TrackMode.format(l.ms),
+                            l.hasDelta ? TrackMode.formatGap(l.deltaMs) : "     ", Math.round(l.topKmh)));
+                }
+            }
+        }
+        ((TextView) findViewById(R.id.track_info)).setText(info);
+
+        LinearLayout list = findViewById(R.id.track_list);
+        list.removeAllViews();
+        for (Track s : track.tracks()) {
+            TextView row = new TextView(this);
+            row.setText(s.name + (s.sprint ? "  \u00B7  A to B" : "") + (s.bestMs > 0 ? "  \u00B7  " + TrackMode.format(s.bestMs) : "")
+                    + "  \u00B7  " + s.lapCount + (s.sprint ? " runs" : " laps"));
+            row.setTextSize(13);
+            row.setTextColor(s == t ? 0xFFF2F5F7 : 0xFF8A9199);
+            row.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            row.setBackgroundResource(R.drawable.row_button_bg);
+            int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+            row.setPadding(pad, 0, pad, 0);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setCompoundDrawablesRelativeWithIntrinsicBounds(s == t ? R.drawable.ic_flag : 0, 0, 0, 0);
+            row.setCompoundDrawablePadding(pad);
+            row.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(0xFF2F80FF));
+            row.setOnClickListener(v -> {
+                track.select(s);
+                toast(s.name);
+            });
+            list.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.round(40 * getResources().getDisplayMetrics().density)));
+        }
+        if (track.tracks().isEmpty()) {
+            TextView none = new TextView(this);
+            none.setText("None yet. Tracks are saved when you set a start line.");
+            none.setTextSize(12);
+            none.setTextColor(0xFF6C737B);
+            list.addView(none);
+        }
+    }
+
+    /** Civvy and debug: "on", "off", "start", "finish", "reset", "best". Returns what to say. */
+    private String trackVoice(String action) {
+        switch (action) {
+            case "on":
+                setTrackMode(true);
+                return null;
+            case "off": {
+                LapTimer.Lap b = track.timer().sessionBest();
+                setTrackMode(false);
+                return b == null ? null : (track.sprint() ? "Best run today " : "Best lap today ") + TrackMode.format(b.ms).replace(":", " ") + ".";
+            }
+            case "start": {
+                if (!track.isOn()) setTrackMode(true);
+                String m = track.setStartHere();
+                trackScreen.showMessage(m, 4000);
+                return m;
+            }
+            case "finish": {
+                String m = track.setFinishHere();
+                trackScreen.showMessage(m, 4000);
+                return m;
+            }
+            case "reset":
+                track.resetLaps();
+                return "Laps cleared.";
+            case "best": {
+                Track t = track.track();
+                LapTimer.Lap last = track.timer().lastLap();
+                if (t == null || t.bestMs <= 0) return "No laps yet.";
+                String s = "Best " + TrackMode.format(t.bestMs).replace(":", " ") + ".";
+                if (last != null) s += " Last " + TrackMode.format(last.ms).replace(":", " ") + ".";
+                return s;
+            }
+            default:
+                return null;
+        }
+    }
+
+    /** Debug: simulated laps of a 1 km circuit around (lat, lon). */
+    private void startTrackSim(double lat, double lon, double hdg, boolean sprint) {
+        if (trackSim != null) trackSim.stop();
+        setTrackMode(true);
+        trackSim = new TrackSim(lat, lon, hdg, new TrackSim.Host() {
+            @Override
+            public void onSimFix(double la, double lo, double kmh, double brg, long t) {
+                track.update(la, lo, kmh, brg, t);
+                // A to B: the first run ends 120 m before the start line, where the finish goes.
+                if (track.needsFinish() && track.timer().running() && track.timer().lapDistM() > 940) {
+                    track.setFinishAt(la, lo, brg, t);
+                }
+            }
+
+            @Override
+            public void onSimEnd() {
+                trackSim = null;
+                track.timer().abortLap(); // the unfinished lap isn't timed on the real clock
+                trackScreen.setClock(null);
+            }
+        });
+        double[] line = trackSim.startLine();
+        track.setStartAt(line[0], line[1], line[2], sprint);
+        trackScreen.setClock(trackSim::now);
+        trackSim.start();
+    }
+
     // ------------------------------------------------------------ Civvy
 
     private static final String[] CIVVY_PRIVACY_NOTES = {
@@ -1032,6 +1254,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             @Override
             public void showListening(boolean on) {
                 listenDot.show(on);
+            }
+
+            @Override
+            public String track(String action) {
+                return trackVoice(action);
             }
 
             @Override
@@ -1421,6 +1648,28 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 }
             }, 2500);
         }
+        if (debuggable && intent != null && intent.getBooleanExtra("test_track", false)) {
+            // Debug: drive simulated laps. --ez test_sprint true for A to B, --es test_at "lat,lon,bearing".
+            intent.removeExtra("test_track");
+            boolean sprint = intent.getBooleanExtra("test_sprint", false);
+            intent.removeExtra("test_sprint");
+            double[] at = {14.5995, 120.9842, 0};
+            String a = intent.getStringExtra("test_at");
+            intent.removeExtra("test_at");
+            if (a != null) {
+                try {
+                    String[] p = a.split(",");
+                    for (int i = 0; i < p.length && i < 3; i++) at[i] = Double.parseDouble(p[i].trim());
+                } catch (NumberFormatException ignored) {
+                }
+            }
+            ui.postDelayed(() -> startTrackSim(at[0], at[1], at[2], sprint), 2500);
+        }
+        if (debuggable && intent != null && intent.getStringExtra("track_cmd") != null) {
+            String c = intent.getStringExtra("track_cmd"); // debug: run a sidebar action ("on", "off", "reset", ...)
+            intent.removeExtra("track_cmd");
+            ui.postDelayed(() -> trackVoice(c), 1500);
+        }
         if (!debuggable || intent == null || !intent.getBooleanExtra("test_drive", false)) return;
         intent.removeExtra("test_drive");
         // Optional: --es test_at "lat,lon[,bearing]" starts the test drive there instead of here.
@@ -1686,6 +1935,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         marker.setActive(!fix.network);
         if (fix.network) showNoSpeed();
         else showSpeed(fix.speedKmh);
+        // Track mode times laps from real GPS only (not Wi-Fi positions, the test drive or the lap simulation).
+        if (!fix.network && !test && trackSim == null) {
+            track.update(fix.lat, fix.lon, fix.speedKmh, fix.bearing, fix.elapsedMs);
+        }
 
         Route snapRoute = null; // set when the car is on the route: the map then predicts along the road
         double snapAlong = Double.NaN;
@@ -2111,6 +2364,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             }
         });
         setupCivvy();
+        setupTrack();
         ((TextView) findViewById(R.id.safety_note)).setText(
                 disclaimerText(getResources().getDisplayMetrics().density));
         View credit = findViewById(R.id.map_credit);
@@ -2181,7 +2435,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private void slidePanel(boolean show) {
         float offscreen = (panelLeft ? -300 : 300) * getResources().getDisplayMetrics().density;
         editPanel.animate().cancel();
+        // The sidebar is see-through: fade the track screen behind it so its numbers don't show through.
+        if (trackScreen != null) trackScreen.setDimmed(show);
         if (show) {
+            syncTrackPanel();
             editPanel.setVisibility(View.VISIBLE);
             editPanel.setTranslationX(offscreen);
             editPanel.animate().translationX(0).setDuration(220)

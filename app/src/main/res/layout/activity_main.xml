@@ -179,6 +179,18 @@
                 android:textColor="#F2F5F7"
                 android:textSize="14sp" />
 
+            <!-- Track mode: lap timer on a track you make from the road. -->
+            <ImageView
+                android:id="@+id/btn_track"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/row_button_bg"
+                android:contentDescription="Track mode"
+                android:padding="8dp"
+                android:src="@drawable/ic_flag"
+                android:tint="#8A9199" />
+
             <ImageView
                 android:id="@+id/btn_swap_side"
                 android:layout_width="36dp"
@@ -247,6 +259,105 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2dp"
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="TRACK MODE" />
+
+                <TextView
+                    android:id="@+id/btn_track_mode"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_flag"
+                    android:drawableTint="#2F80FF"
+                    android:text="Start track mode"
+                    android:textColor="#F2F5F7" />
+
+                <LinearLayout
+                    android:id="@+id/track_controls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <com.roadtrack.hud.ui.SegmentedControl
+                        android:id="@+id/seg_track_type"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp" />
+
+                    <TextView
+                        android:id="@+id/track_type_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="#6C737B"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/btn_track_start"
+                        style="@style/PanelRowButton"
+                        android:drawableStart="@drawable/ic_place"
+                        android:text="Set start line here" />
+
+                    <TextView
+                        android:id="@+id/btn_track_finish"
+                        style="@style/PanelRowButton"
+                        android:drawableStart="@drawable/ic_flag"
+                        android:text="Set finish line here" />
+
+                    <TextView
+                        android:id="@+id/btn_track_reset"
+                        style="@style/PanelRowButton"
+                        android:drawableStart="@drawable/ic_reset"
+                        android:text="New session (clear laps)" />
+
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Lap callouts" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_track_voice"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/track_info"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:fontFeatureSettings="tnum"
+                        android:lineSpacingExtra="3dp"
+                        android:textColor="#C9CED4"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        style="@style/PanelCaption"
+                        android:layout_marginTop="14dp"
+                        android:text="SAVED TRACKS" />
+
+                    <LinearLayout
+                        android:id="@+id/track_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <TextView
+                        android:id="@+id/btn_track_delete"
+                        style="@style/PanelRowButton"
+                        android:drawableStart="@drawable/ic_end_route"
+                        android:drawableTint="#FF6B62"
+                        android:text="Delete this track"
+                        android:textColor="#FF6B62" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="A lap timer for closed circuits, karting, track days and private roads, or for timing a regular drive from A to B. Do not race on public roads."
                     android:textColor="#6C737B"
                     android:textSize="12sp" />
 

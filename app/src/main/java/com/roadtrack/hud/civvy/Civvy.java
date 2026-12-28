@@ -69,6 +69,12 @@ public final class Civvy {
 
         /** Shows or hides the small "listening" light. */
         void showListening(boolean on);
+
+        /**
+         * Track mode: "on", "off", "start" (start line here), "finish" (finish line here),
+         * "reset" (clear laps) or "best". Returns what to say, or null for just the beep.
+         */
+        String track(String action);
     }
 
     private static final String TAG = "Civvy";
@@ -1168,6 +1174,15 @@ public final class Civvy {
     /** Runs a command; false if it wasn't understood. */
     private boolean command(String c) {
         if (has(c, "thank", "thanks", "cancel", "never mind")) return true;
+        // Track mode (before music, where "track" means a song).
+        if (has(c, "start line", "set start", "mark start", "set the start")) return track("start");
+        if (has(c, "finish line", "set finish", "mark finish", "set the finish")) return track("finish");
+        if (has(c, "track mode", "lap mode", "lap timer", "race mode")) {
+            return track(has(c, "off", "stop", "exit", "end", "close", "disable") ? "off" : "on");
+        }
+        if (has(c, "exit track", "stop track", "end track", "close track", "track off")) return track("off");
+        if (has(c, "reset laps", "clear laps", "new session")) return track("reset");
+        if (has(c, "best lap", "fastest lap", "lap time", "last lap", "my best")) return track("best");
         if (has(c, "reply", "send")) return replyCommand(c);
         if (has(c, "go home", "take me home", "home")) return place("home");
         if (has(c, "go to work", "take me to work", "work")) return place("work");
@@ -1267,6 +1282,19 @@ public final class Civvy {
         if (host != null) host.applyPreset(p);
         tone(ToneGenerator.TONE_PROP_ACK);
         return true;
+    }
+
+    private boolean track(String action) {
+        String r = host == null ? null : host.track(action);
+        tone(ToneGenerator.TONE_PROP_ACK);
+        if (r != null) say(r, false, null);
+        return true;
+    }
+
+    /** Track mode: lap time and gap after each lap. */
+    public void sayLap(String text) {
+        if (!voiceOn()) return;
+        sayFirst(text, null);
     }
 
     /** "Play Spotify": resumes what Spotify played last. */

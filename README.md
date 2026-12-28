@@ -66,7 +66,26 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     - presets: activate focused mode, map mode, speed mode, my preset, activate all,
       preset one / two / three;
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
-      ETA, map, status).
+      ETA, map, status);
+    - track mode: "track mode", "set start line", "set finish line", "best lap",
+      "reset laps", "exit track".
+- **Track mode:** a lap timer on a track you make from the road. Tap the flag at the top of
+  the sidebar.
+  - **Circuit:** set a start line where you are. Every time you cross it in the same direction
+    is a lap. Lap 1 maps the track and measures its length.
+  - **A to B:** set a start line, drive, and set the finish line at the end. Every run after
+    that is timed.
+  - Lap times are worked out between GPS positions, so they're good to about a tenth of a
+    second.
+  - The screen shows the lap time, the live gap to your best lap with a green or red bar,
+    speed, the track's shape with you on it, best, last and ideal lap (your best sectors added
+    together), top speed, and the last laps.
+  - Sectors: each lap is split into thirds. Purple is your best ever, green is faster than
+    last lap, yellow is slower.
+  - Civvy calls out each lap: "Lap 3. 1 minute 8.3. Best lap, 4 tenths faster."
+  - Tracks are saved with their records, and loaded again when you come back to them.
+  - For closed circuits, karting, track days and private roads, or for timing a regular drive.
+    Do not race on public roads.
 - **Test drive:** a 20-second practice route in the sidebar, to see everything working
   without driving.
 
@@ -145,7 +164,8 @@ The software is provided without any warranty (see sections 15 and 16 of the [li
 | Now playing, "play Spotify" | `media/NowPlaying.java`, `ui/NowPlayingView.java`, `media/Spotify.java` |
 | Civvy: announcements, commands | `civvy/Civvy.java`, `civvy/CivvyListener.java` |
 | Civvy: voice and hearing | `civvy/PiperVoice.java`, `civvy/Ears.java` |
-| Test drive | `sim/TestDrive.java` |
+| Track mode, lap timing | `track/TrackMode.java`, `track/LapTimer.java`, `track/Track.java`, `ui/TrackScreen.java` |
+| Test drive, lap simulation | `sim/TestDrive.java`, `sim/TrackSim.java` |
 
 ## Free services used
 

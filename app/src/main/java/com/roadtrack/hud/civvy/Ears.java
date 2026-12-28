@@ -52,6 +52,8 @@ final class Ears {
             "number", "both", "done", "newest",
             "reply", "send", "i'm", "driving", "way", "call", "answer", "accept", "decline", "reject",
             "ignore", "pick", "hang", "home", "work", "take", "me", "to", "i", "am", "spotify",
+            "start", "line", "set", "mark", "finish", "lap", "laps", "timer", "race", "best", "fastest",
+            "exit", "end", "reset", "clear", "session",
     };
 
     private final Context ctx;
