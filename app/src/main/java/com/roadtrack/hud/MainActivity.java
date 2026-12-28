@@ -66,6 +66,7 @@ import com.roadtrack.hud.route.EtaCalibrator;
 import com.roadtrack.hud.route.ValhallaRouter;
 import com.roadtrack.hud.sim.TestDrive;
 import com.roadtrack.hud.sim.TrackSim;
+import com.roadtrack.hud.map.TrackMap;
 import com.roadtrack.hud.track.LapTimer;
 import com.roadtrack.hud.track.Track;
 import com.roadtrack.hud.track.TrackMode;
@@ -740,6 +741,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     @Override
     protected void onDestroy() {
+        if (trackScreen != null && trackScreen.trackMap() != null) trackScreen.trackMap().destroy();
         if (civvy != null) civvy.release();
         NavService.stop(this);
         gps.stop();
@@ -1015,7 +1017,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         track = new TrackMode(prefs, new TrackMode.Host() {
             @Override
             public void onTrackChanged() {
-                if (trackScreen.getVisibility() == View.VISIBLE) trackScreen.refresh();
+                if (trackScreen.getVisibility() == View.VISIBLE) {
+                    TrackMap m = trackScreen.trackMap();
+                    if (m != null) m.update(track.track(), track.timer(), track.lat(), track.lon(), track.hasPosition());
+                    trackScreen.refresh();
+                }
                 if (editPanel.getVisibility() == View.VISIBLE) syncTrackPanel();
             }
 
@@ -1034,6 +1040,22 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             public void onSetFinish() {
                 trackScreen.showMessage(track.setFinishHere(), 4000);
             }
+
+            @Override
+            public void onAddPoint() {
+                trackScreen.showMessage(track.addPointHere(), 3000);
+            }
+        });
+        SegmentedControl view = findViewById(R.id.seg_track_view);
+        view.setOptions("TRACK SHAPE", "MAP");
+        view.setOnSelectListener(i -> {
+            prefs.edit().putInt(TrackMode.PREF_VIEW, i).apply();
+            applyTrackView();
+        });
+        findViewById(R.id.btn_track_point).setOnClickListener(v -> toast(track.addPointHere()));
+        findViewById(R.id.btn_track_clear_points).setOnClickListener(v -> {
+            track.clearPoints();
+            toast("Points cleared");
         });
 
         findViewById(R.id.btn_track).setOnClickListener(v -> setTrackMode(!track.isOn()));
@@ -1072,6 +1094,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         int laps = track.timer().laps().size();
         track.setOn(on);
         trackScreen.setVisibility(on ? View.VISIBLE : View.GONE);
+        applyTrackView();
         if (on && lastFix != null && !lastFix.network) {
             track.update(lastFix.lat, lastFix.lon, lastFix.speedKmh, lastFix.bearing, lastFix.elapsedMs);
         }
@@ -1079,6 +1102,21 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             toast(laps + (laps == 1 ? " lap" : " laps") + ", best " + TrackMode.format(best.ms));
         }
         syncTrackPanel();
+    }
+
+    /** Track shape on black, or the real map, in the middle of the track screen. */
+    private void applyTrackView() {
+        boolean want = track.isOn() && prefs.getInt(TrackMode.PREF_VIEW, 1) == 1;
+        TrackMap m = trackScreen.trackMap();
+        if (want && m == null) {
+            m = new TrackMap(this, readAsset("hud_style.json"));
+            trackScreen.setTrackMap(m);
+            final TrackMap mm = m;
+            ui.postDelayed(() -> mm.update(track.track(), track.timer(), track.lat(), track.lon(), track.hasPosition()), 800);
+        } else if (!want && m != null) {
+            trackScreen.setTrackMap(null);
+            m.destroy();
+        }
     }
 
     /** The sidebar's track section, kept in step with the track mode. */
@@ -1093,9 +1131,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         Track t = track.track();
         boolean sprint = track.sprint();
         ((SegmentedControl) findViewById(R.id.seg_track_type)).setSelectedIndex(sprint ? 1 : 0);
+        ((SegmentedControl) findViewById(R.id.seg_track_view)).setSelectedIndex(prefs.getInt(TrackMode.PREF_VIEW, 1));
+        findViewById(R.id.btn_track_clear_points).setVisibility(t != null && !t.points.isEmpty() ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.btn_track_point)).setText(t == null ? "Add point here"
+                : "Add point " + Track.letter(t.points.size() + 1) + " here");
         ((TextView) findViewById(R.id.track_type_note)).setText(sprint
-                ? "A to B: set the start line, drive, and set the finish line at the end. Every run after is timed."
-                : "Circuit: set one line. Every time you cross it in the same direction is a lap. Lap 1 maps the track.");
+                ? "A to B: set start A, add points B, C\u2026 on the way, and set the finish at the end. Each point starts a sector."
+                : "Circuit: set start A, then add points B, C\u2026 as you drive the first lap and come back to A. Each point starts a sector: A\u2013B, B\u2013C, C\u2013A.");
         findViewById(R.id.btn_track_finish).setVisibility(sprint ? View.VISIBLE : View.GONE);
         findViewById(R.id.btn_track_delete).setVisibility(t != null ? View.VISIBLE : View.GONE);
 
@@ -1104,6 +1146,14 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             info.append(track.pendingStart() ? "Start line marked: drive off through it." : "No track yet: set a start line.");
         } else {
             info.append(t.name).append(t.lengthM > 0 ? String.format(Locale.US, " \u00B7 %.2f km", t.lengthM / 1000) : "");
+            StringBuilder pts = new StringBuilder("A");
+            for (int i = 0; i < t.points.size(); i++) pts.append(" \u2192 ").append(Track.letter(i + 1));
+            if (t.sprint) {
+                if (t.hasFinish) pts.append(" \u2192 ").append(Track.letter(t.points.size() + 1)).append(" (finish)");
+            } else {
+                pts.append(" \u2192 A");
+            }
+            info.append("\n").append(pts).append(t.points.isEmpty() ? "  (sectors: thirds)" : "  \u00B7  " + t.sectorCount() + " sectors");
             if (t.bestMs > 0) info.append("\nBest ").append(TrackMode.format(t.bestMs));
             if (t.idealMs() > 0 && !t.sprint) info.append("  \u00B7  ideal ").append(TrackMode.format(t.idealMs()));
             List<LapTimer.Lap> laps = track.timer().laps();
@@ -1174,6 +1224,20 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             case "reset":
                 track.resetLaps();
                 return "Laps cleared.";
+            case "point": {
+                String m = track.addPointHere();
+                trackScreen.showMessage(m, 3000);
+                return m;
+            }
+            case "clearpoints":
+                track.clearPoints();
+                return "Points cleared.";
+            case "map":
+            case "shape":
+                prefs.edit().putInt(TrackMode.PREF_VIEW, action.equals("map") ? 1 : 0).apply();
+                applyTrackView();
+                syncTrackPanel();
+                return null;
             case "best": {
                 Track t = track.track();
                 LapTimer.Lap last = track.timer().lastLap();
@@ -1195,6 +1259,13 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             @Override
             public void onSimFix(double la, double lo, double kmh, double brg, long t) {
                 track.update(la, lo, kmh, brg, t);
+                // First lap: points B and C, so the loop is A-B-C-A (A to B: A-B, then the finish C).
+                Track tr = track.track();
+                if (tr != null && track.timer().running() && track.timer().laps().isEmpty()) {
+                    double d = track.timer().lapDistM();
+                    if (tr.points.size() == 0 && d > 330) track.addPointAt(la, lo, brg, t);
+                    else if (!sprint && tr.points.size() == 1 && d > 700) track.addPointAt(la, lo, brg, t);
+                }
                 // A to B: the first run ends 120 m before the start line, where the finish goes.
                 if (track.needsFinish() && track.timer().running() && track.timer().lapDistM() > 940) {
                     track.setFinishAt(la, lo, brg, t);

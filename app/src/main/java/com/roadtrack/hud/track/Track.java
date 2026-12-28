@@ -4,6 +4,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * A saved track: its start line, an optional finish line (A to B), the shape learned on the
  * first lap, and the records set on it.
@@ -24,6 +27,14 @@ public final class Track {
     public boolean hasFinish;
     public double finishLat, finishLon, finishHdg;
 
+    /**
+     * Points B, C, D… after the start (A), in driving order: {lat, lon, heading, metres from A}.
+     * Each point starts a new sector: A–B, B–C, C–A in a circuit. With no points the lap is
+     * split into thirds.
+     */
+    public final List<double[]> points = new ArrayList<>();
+    public static final int MAX_POINTS = 7; // B to H
+
     /** Shape from the first full lap, lat/lon pairs; null until a lap is done. */
     public double[] outline;
     /** Length of a lap (or run), metres; 0 until learned. */
@@ -34,10 +45,28 @@ public final class Track {
     /** The best lap as distance (m) → time (ms) pairs, for the live delta. */
     public float[] bestDist;
     public int[] bestTime;
-    /** Best time for each third of the lap, ms; 0 = none yet. */
+    /** Best time for each sector, ms; 0 = none yet. */
     public long[] bestSector = new long[3];
     /** Laps done here, all sessions. */
     public int lapCount;
+
+    /** Number of sectors: one per point plus one (A to B mode: up to the finish), or thirds. */
+    public int sectorCount() {
+        return points.isEmpty() ? 3 : points.size() + 1;
+    }
+
+    /** "A", "B", … for point {@code i} (0 = the start); the finish in A to B is the next letter. */
+    public static String letter(int i) {
+        return String.valueOf((char) ('A' + i));
+    }
+
+    /** Sector name: "A–B", "B–C", "C–A"; for thirds "S1", "S2", "S3". */
+    public String sectorName(int k) {
+        if (points.isEmpty()) return "S" + (k + 1);
+        int end = k + 1;
+        String to = end <= points.size() ? letter(end) : (sprint ? letter(end) : "A");
+        return letter(k) + "\u2013" + to;
+    }
 
     public boolean hasOutline() {
         return outline != null && outline.length >= 8;
@@ -75,6 +104,9 @@ public final class Track {
         for (long b : bestSector) s.put(b);
         o.put("bestSector", s);
         o.put("laps", lapCount);
+        JSONArray pts = new JSONArray();
+        for (double[] pt : points) pts.put(doubles(pt));
+        o.put("points", pts);
         return o;
     }
 
@@ -109,8 +141,19 @@ public final class Track {
             }
         }
         JSONArray s = o.optJSONArray("bestSector");
-        if (s != null) for (int i = 0; i < 3 && i < s.length(); i++) t.bestSector[i] = s.optLong(i);
+        if (s != null) {
+            t.bestSector = new long[s.length()];
+            for (int i = 0; i < s.length(); i++) t.bestSector[i] = s.optLong(i);
+        }
         t.lapCount = o.optInt("laps");
+        JSONArray pts = o.optJSONArray("points");
+        if (pts != null) {
+            for (int i = 0; i < pts.length(); i++) {
+                JSONArray a = pts.optJSONArray(i);
+                if (a != null && a.length() >= 4) t.points.add(new double[]{a.optDouble(0), a.optDouble(1), a.optDouble(2), a.optDouble(3)});
+            }
+        }
+        if (t.bestSector.length != t.sectorCount()) t.bestSector = new long[t.sectorCount()];
         return t;
     }
 

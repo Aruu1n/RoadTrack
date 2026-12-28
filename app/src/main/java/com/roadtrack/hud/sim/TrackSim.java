@@ -37,7 +37,7 @@ public final class TrackSim {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private double[] xs, ys, hs, env; // per metre of the whole drive
     private double lapLen;
-    private long base, realStart;
+    private long base, realStart, lastFixReal, lastFixSim;
     private double s, v, simT;
     private boolean running;
 
@@ -107,13 +107,17 @@ public final class TrackSim {
 
     /** The simulated clock, in the same units as GPS fix times. */
     public long now() {
-        return base + (long) ((SystemClock.elapsedRealtime() - realStart) * RATE);
+        // From the last position, so a busy phone can't make the lap clock run ahead of the fixes.
+        long since = (long) ((SystemClock.elapsedRealtime() - lastFixReal) * RATE);
+        return lastFixSim + Math.min(1000, since);
     }
 
     public void start() {
         running = true;
         realStart = SystemClock.elapsedRealtime();
         base = realStart;
+        lastFixReal = realStart;
+        lastFixSim = base;
         s = 0;
         v = 70 / 3.6;
         simT = 0;
@@ -144,7 +148,9 @@ public final class TrackSim {
         double nx = Math.sin(simT * 1.7) * 1.2, ny = Math.cos(simT * 2.3) * 1.2;
         double la = lat(s) + Math.toDegrees(ny / 6371008.8);
         double lo = lon(s) + Math.toDegrees(nx / (6371008.8 * Math.cos(Math.toRadians(lat0))));
-        host.onSimFix(la, lo, v * 3.6, hs[(int) s], base + (long) (simT * 1000));
+        lastFixReal = SystemClock.elapsedRealtime();
+        lastFixSim = base + (long) (simT * 1000);
+        host.onSimFix(la, lo, v * 3.6, hs[(int) s], lastFixSim);
         ui.postDelayed(this::step, (long) (1000 / RATE));
     }
 }

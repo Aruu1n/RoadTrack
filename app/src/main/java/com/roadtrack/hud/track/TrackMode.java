@@ -34,6 +34,7 @@ public final class TrackMode implements LapTimer.Listener {
     public static final String PREF_CURRENT = "track_current";
     public static final String PREF_SPRINT = "track_sprint";
     public static final String PREF_CALLOUTS = "track_callouts";
+    public static final String PREF_VIEW = "track_view"; // 0 track shape, 1 map
 
     private static final int MAX_TRACKS = 12;
     /** Coming back within this distance of a saved track's start line loads it. */
@@ -212,7 +213,40 @@ public final class TrackMode implements LapTimer.Listener {
         LapTimer.Lap run = timer.finishHere(lat, lon, hdg, android.os.SystemClock.elapsedRealtime());
         save();
         host.onTrackChanged();
-        return run == null ? "Finish line set." : "Finish line set. Run " + format(run.ms) + ".";
+        String l = Track.letter(t.points.size() + 1);
+        return run == null ? "Finish " + l + " set." : "Finish " + l + " set. Run " + format(run.ms) + ".";
+    }
+
+    /**
+     * "Add point here": point B, C, … at your position, facing your way. Each point starts a new
+     * sector, so A, B, C and back to A is a loop of three sectors.
+     */
+    public String addPointHere() {
+        Track t = track();
+        if (t == null || !hasStart()) return "Set the start line first.";
+        if (!hasPosition()) return "Waiting for GPS.";
+        if (t.sprint && t.hasFinish) return "The finish is set. Clear points to change the sectors.";
+        double hdg = Double.isNaN(bearing) || kmh < HEADING_KMH ? Double.NaN : bearing;
+        if (Double.isNaN(hdg)) return "Drive through the point to add it.";
+        String l = timer.addPoint(lat, lon, hdg, android.os.SystemClock.elapsedRealtime());
+        save();
+        host.onTrackChanged();
+        return l == null ? "That's the most points: " + Track.MAX_POINTS + "." : "Point " + l + " set.";
+    }
+
+    /** Simulation: a point at a given place and time. */
+    public void addPointAt(double lat, double lon, double hdg, long t) {
+        if (track() == null) return;
+        timer.addPoint(lat, lon, hdg, t);
+        save();
+        host.onTrackChanged();
+    }
+
+    /** Back to no points (the lap split in thirds). */
+    public void clearPoints() {
+        timer.clearPoints();
+        save();
+        host.onTrackChanged();
     }
 
     /** Finish line from a simulation, at a given time. */

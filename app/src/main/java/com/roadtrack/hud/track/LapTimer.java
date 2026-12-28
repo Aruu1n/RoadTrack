@@ -28,7 +28,7 @@ public final class LapTimer {
         public int number;
         public long ms;
         public double topKmh;
-        public final long[] sectors = new long[3]; // 0 = not timed (first lap: track length not known yet)
+        public long[] sectors = new long[3];       // 0 = not timed (e.g. a point added mid-lap, or a missed point)
         public boolean hasDelta;                   // false when there was no best lap to compare with
         public long deltaMs;                       // this lap minus the best lap before it
         public boolean best;
@@ -43,6 +43,7 @@ public final class LapTimer {
     private static final double PATH_STEP_M = 6;
     private static final double TRACE_STEP_M = 5;
     private static final double MOVING_KMH = 3;
+    private static final double POINT_MISSED_M = 80; // passed a point's distance by this much: count it anyway
 
     private Track track;
     private Listener listener;
@@ -54,7 +55,7 @@ public final class LapTimer {
     private final ArrayList<Float> traceD = new ArrayList<>();
     private final ArrayList<Integer> traceT = new ArrayList<>();
     private final ArrayList<double[]> path = new ArrayList<>();
-    private final long[] cur = new long[3];
+    private final long[] cur = new long[Track.MAX_POINTS + 2];
     private int sector;
     private long sectorStart;
     private double liveDelta = Double.NaN;
@@ -167,6 +168,13 @@ public final class LapTimer {
             return;
         }
 
+        // Points B, C…: crossing the next one ends a sector.
+        if (running && sector < track.points.size()) {
+            double[] pt = track.points.get(sector);
+            double f = cross(pt[0], pt[1], pt[2], prevLat, prevLon, lat, lon);
+            if (f >= 0) endSector(prevT + Math.round((t - prevT) * f));
+        }
+
         // A to B: the finish line ends the run.
         if (track.sprint && track.hasFinish && running) {
             double f = cross(track.finishLat, track.finishLon, track.finishHdg, prevLat, prevLon, lat, lon);
@@ -231,7 +239,7 @@ public final class LapTimer {
         traceD.clear();
         traceT.clear();
         path.clear();
-        cur[0] = cur[1] = cur[2] = 0;
+        java.util.Arrays.fill(cur, 0);
         sector = 0;
         sectorStart = t;
         liveDelta = Double.NaN;
@@ -258,13 +266,89 @@ public final class LapTimer {
         }
         double[] last = path.isEmpty() ? null : path.get(path.size() - 1);
         if (last == null || Geo.distance(last[0], last[1], lat, lon) >= PATH_STEP_M) path.add(new double[]{lat, lon});
-        // Sectors: thirds of the learned track length.
-        while (track.lengthM > 0 && sector < 2 && lapDist >= track.lengthM * (sector + 1) / 3.0) {
-            cur[sector] = t - sectorStart;
-            sectorStart = t;
-            sector++;
+        if (track.points.isEmpty()) {
+            // No points: sectors are thirds of the learned track length.
+            while (track.lengthM > 0 && sector < 2 && lapDist >= track.lengthM * (sector + 1) / 3.0) endSector(t);
+        } else {
+            // A point the GPS jumped past: count it once well beyond it.
+            while (sector < track.points.size() && track.points.get(sector)[3] > 0
+                    && lapDist >= track.points.get(sector)[3] + POINT_MISSED_M) endSector(t);
         }
         liveDelta = bestAt(lapDist, el);
+    }
+
+    private void endSector(long t) {
+        cur[sector] = t - sectorStart;
+        sectorStart = t;
+        sector++;
+    }
+
+    /**
+     * Adds a point (B, C, …) here: a new sector starts at it. While a lap is running the point
+     * goes after the ones already passed and the sector so far is timed now; otherwise it is
+     * placed by where it falls on the learned track. Sector records start again (the sectors
+     * changed). Returns the point's letter, or null if there are already {@link Track#MAX_POINTS}.
+     */
+    public String addPoint(double lat, double lon, double hdg, long t) {
+        if (track == null || track.points.size() >= Track.MAX_POINTS) return null;
+        int at;
+        double along;
+        if (running) {
+            if (track.points.isEmpty()) {
+                // Thirds were in use until now: start the sectors again from A.
+                java.util.Arrays.fill(cur, 0);
+                sector = 0;
+                sectorStart = lapStart;
+            }
+            along = lapDist;
+            at = Math.min(sector, track.points.size());
+        } else {
+            along = alongOutline(lat, lon);
+            at = 0;
+            while (at < track.points.size() && track.points.get(at)[3] < along) at++;
+        }
+        track.points.add(at, new double[]{lat, lon, hdg, along});
+        track.bestSector = new long[track.sectorCount()];
+        if (running) {
+            sector = at;
+            endSector(t); // the sector up to this point ends here
+        }
+        return Track.letter(at + 1);
+    }
+
+    /** Removes all points (back to thirds). */
+    public void clearPoints() {
+        if (track == null) return;
+        track.points.clear();
+        track.bestSector = new long[3];
+        java.util.Arrays.fill(cur, 0);
+        sector = 0;
+        sectorStart = running ? lapStart : sectorStart;
+    }
+
+    /** Metres from the start along the learned track to the point nearest (lat, lon); 0 if unknown. */
+    public double alongOutline(double lat, double lon) {
+        double[] o = track == null ? null : track.outline;
+        if (o == null || o.length < 4) return 0;
+        double best = Double.MAX_VALUE, bestAlong = 0, acc = 0;
+        for (int i = 0; i + 3 < o.length; i += 2) {
+            double seg = Geo.distance(o[i], o[i + 1], o[i + 2], o[i + 3]);
+            double d = Geo.distanceToSegment(lat, lon, o[i], o[i + 1], o[i + 2], o[i + 3]);
+            if (d < best) {
+                best = d;
+                double toA = Geo.distance(o[i], o[i + 1], lat, lon);
+                bestAlong = acc + Math.min(seg, Math.sqrt(Math.max(0, toA * toA - d * d)));
+            }
+            acc += seg;
+        }
+        // The outline was driven, so scale to the learned length.
+        return acc > 0 && track.lengthM > 0 ? bestAlong * track.lengthM / acc : bestAlong;
+    }
+
+    /** Share of the lap done, 0..1; NaN when the track length isn't known yet. */
+    public double progress() {
+        if (track == null || track.lengthM <= 0 || !running) return Double.NaN;
+        return Math.max(0, Math.min(0.999, lapDist / track.lengthM));
     }
 
     /** This lap's time minus the best lap's time at the same distance; NaN if not comparable. */
@@ -288,9 +372,14 @@ public final class LapTimer {
         lap.number = lapNumber();
         lap.ms = t - lapStart;
         lap.topKmh = top;
-        if (track.lengthM > 0 && sector == 2) {
-            cur[2] = t - sectorStart;
-            System.arraycopy(cur, 0, lap.sectors, 0, 3);
+        int n = track.sectorCount();
+        lap.sectors = new long[n];
+        boolean timed = track.points.isEmpty() ? track.lengthM > 0 : true;
+        if (timed && sector == n - 1) {
+            cur[n - 1] = t - sectorStart;
+            System.arraycopy(cur, 0, lap.sectors, 0, n);
+        } else if (!track.points.isEmpty()) {
+            System.arraycopy(cur, 0, lap.sectors, 0, Math.min(sector, n)); // the ones timed
         }
         lap.hasDelta = track.bestMs > 0;
         lap.deltaMs = lap.hasDelta ? lap.ms - track.bestMs : 0;
@@ -317,7 +406,8 @@ public final class LapTimer {
                 track.bestTime[i] = traceT.get(i);
             }
         }
-        for (int k = 0; k < 3; k++) {
+        if (track.bestSector.length != n) track.bestSector = new long[n];
+        for (int k = 0; k < n; k++) {
             if (lap.sectors[k] > 0 && (track.bestSector[k] <= 0 || lap.sectors[k] < track.bestSector[k])) {
                 track.bestSector[k] = lap.sectors[k];
             }

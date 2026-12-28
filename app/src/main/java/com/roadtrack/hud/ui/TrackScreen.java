@@ -4,13 +4,18 @@ import android.content.Context;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Outline;
 import android.graphics.Path;
+import android.graphics.PointF;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 
+import com.roadtrack.hud.map.TrackMap;
 import com.roadtrack.hud.track.LapTimer;
 import com.roadtrack.hud.track.Track;
 import com.roadtrack.hud.track.TrackMode;
@@ -37,7 +42,11 @@ public class TrackScreen extends FrameLayout {
         void onSetStart();
 
         void onSetFinish();
+
+        void onAddPoint();
     }
+
+    private static final int ACT_START = 0, ACT_FINISH = 1, ACT_POINT = 2;
 
     private static final int WHITE = 0xFFF2F5F7, GREY = 0xFF8A9199, DIM = 0xFF5F666E, LINE = 0xFF262B31;
     private static final int BLUE = 0xFF2F80FF, GREEN = 0xFF30D158, RED = 0xFFFF453A;
@@ -53,8 +62,11 @@ public class TrackScreen extends FrameLayout {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final RectF r = new RectF();
-    private final RectF button = new RectF();
-    private boolean buttonShown, buttonDown;
+    private final RectF[] btn = {new RectF(), new RectF()};
+    private final int[] btnAct = new int[2];
+    private int btnCount, btnDown = -1;
+    private TrackMap trackMap;
+    private final RectF mapRect = new RectF();
 
     private TrackMode mode;
     private Actions actions;
@@ -95,12 +107,36 @@ public class TrackScreen extends FrameLayout {
         glow.setStyle(Paint.Style.STROKE);
         glow.setStrokeCap(Paint.Cap.ROUND);
         glow.setStrokeJoin(Paint.Join.ROUND);
-        setLayerType(LAYER_TYPE_SOFTWARE, null); // blur glow
+        // Hardware drawing (blur glows work on Android 9+), so the map's TextureView can render.
     }
 
     public void bind(TrackMode mode, Actions actions) {
         this.mode = mode;
         this.actions = actions;
+    }
+
+    /** Shows the real map in the middle (null: the track's shape on black). */
+    public void setTrackMap(TrackMap m) {
+        if (trackMap != null) removeView(trackMap.view());
+        trackMap = m;
+        if (m != null) {
+            View v = m.view();
+            v.setClipToOutline(true);
+            v.setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline o) {
+                    o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), view.getHeight() * 0.04f);
+                }
+            });
+            addView(v, 0);
+            m.setOnMove(this::invalidate);
+        }
+        requestLayout();
+        invalidate();
+    }
+
+    public TrackMap trackMap() {
+        return trackMap;
     }
 
     /** Debug/simulation: the clock lap times are read against. */
@@ -120,6 +156,10 @@ public class TrackScreen extends FrameLayout {
     @Override
     protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c);
+        if (mode != null) {
+            LapTimer timer = mode.timer();
+            drawMap(c, getWidth(), getHeight(), mode.track(), timer);
+        }
         if (dimmed) c.drawColor(0xD9000000);
     }
 
@@ -154,6 +194,8 @@ public class TrackScreen extends FrameLayout {
         int w = ri - l, h = b - t;
         place(lapView, w * 0.035f, h * 0.15f, w * 0.40f, h * 0.45f);
         place(speedView, w * 0.035f, h * 0.73f, w * 0.26f, h * 0.93f);
+        mapRect.set(w * 0.44f, h * 0.07f, w * 0.71f, h * 0.88f);
+        if (trackMap != null) place(trackMap.view(), mapRect.left, mapRect.top, mapRect.right, mapRect.bottom);
     }
 
     private static void place(android.view.View v, float l, float t, float r, float b) {
@@ -217,7 +259,6 @@ public class TrackScreen extends FrameLayout {
         cap.setTextSize(h * 0.03f);
         c.drawText("SPEED", w * 0.045f, h * 0.71f, cap);
 
-        drawMap(c, w, h, track, timer);
         drawRight(c, w, h, track, timer, sprint);
 
         // Status line.
@@ -295,7 +336,15 @@ public class TrackScreen extends FrameLayout {
     }
 
     private void drawMap(Canvas c, float w, float h, Track track, LapTimer timer) {
-        float l = w * 0.44f, t = h * 0.07f, rr = w * 0.71f, b = h * 0.86f;
+        float l = mapRect.left, t = mapRect.top, rr = mapRect.right, b = mapRect.bottom;
+        btnCount = 0;
+        boolean needStart0 = !mode.hasStart() && !mode.pendingStart();
+        if (trackMap != null) {
+            drawMapOverlay(c, h, track);
+            drawProgress(c, rr, t, h, timer);
+            drawButtons(c, l, rr, h, needStart0, timer, track);
+            return;
+        }
         double[] pts = null;
         if (track != null && track.hasOutline()) {
             pts = track.outline;
@@ -309,9 +358,7 @@ public class TrackScreen extends FrameLayout {
                 }
             }
         }
-        buttonShown = false;
-        boolean needStart = !mode.hasStart() && !mode.pendingStart();
-        boolean needFinish = mode.needsFinish() && timer.running();
+        boolean needStart = needStart0;
 
         if (pts == null) {
             // Nothing driven yet: how to begin.
@@ -338,18 +385,112 @@ public class TrackScreen extends FrameLayout {
             cap.setLetterSpacing(0.18f);
         } else {
             drawShape(c, pts, l, t, rr, b, h, track, timer);
+            drawProgress(c, rr, t, h, timer);
         }
-        if (needStart) drawButton(c, (l + rr) / 2, h * 0.62f, h, "SET START LINE HERE", BLUE);
-        else if (needFinish) drawButton(c, (l + rr) / 2, h * 0.78f, h, "SET FINISH LINE HERE", GREEN);
+        drawButtons(c, l, rr, h, needStart, timer, track);
     }
 
-    private void drawButton(Canvas c, float cx, float cy, float h, String text, int color) {
+    /** The buttons that fit the moment: start line; or, while driving a new track, next point / finish. */
+    private void drawButtons(Canvas c, float l, float rr, float h, boolean needStart, LapTimer timer, Track track) {
+        float cx = (l + rr) / 2;
+        if (needStart) {
+            drawButton(c, cx, h * 0.62f, h, "SET START LINE A HERE", BLUE, ACT_START);
+            return;
+        }
+        if (track == null || !timer.running()) return;
+        boolean learning = !track.hasOutline() && !track.sprint;
+        boolean sprintOpen = track.sprint && !track.hasFinish;
+        if (!learning && !sprintOpen) return;
+        String next = Track.letter(track.points.size() + 1);
+        boolean morePoints = track.points.size() < Track.MAX_POINTS;
+        if (sprintOpen) {
+            if (morePoints) drawButton(c, cx - (rr - l) * 0.24f, h * 0.80f, h, "POINT " + next, BLUE, ACT_POINT);
+            drawButton(c, morePoints ? cx + (rr - l) * 0.24f : cx, h * 0.80f, h, "FINISH " + next, GREEN, ACT_FINISH);
+        } else if (morePoints) {
+            drawButton(c, cx, h * 0.80f, h, "ADD POINT " + next + " HERE", BLUE, ACT_POINT);
+        }
+    }
+
+    /** Lap progress: a small ring with the share of the lap done, in the map's top right corner. */
+    private void drawProgress(Canvas c, float rr, float t, float h, LapTimer timer) {
+        double p = timer.progress();
+        if (Double.isNaN(p)) return;
+        float rad = h * 0.055f, cx = rr - rad - h * 0.03f, cy = t + rad + h * 0.03f;
+        fill.setColor(0xCC000000);
+        c.drawCircle(cx, cy, rad + h * 0.012f, fill);
+        stroke.setStrokeWidth(h * 0.009f);
+        stroke.setColor(LINE);
+        c.drawCircle(cx, cy, rad, stroke);
+        stroke.setColor(BLUE);
+        r.set(cx - rad, cy - rad, cx + rad, cy + rad);
+        c.drawArc(r, -90, (float) (360 * p), false, stroke);
+        val.setTextSize(h * 0.032f);
+        val.setColor(WHITE);
+        String s = Math.round(p * 100) + "%";
+        c.drawText(s, cx - val.measureText(s) / 2, cy + h * 0.011f, val);
+    }
+
+    /** Map mode: start, points and finish as lettered dots, and you, over the real map. */
+    private void drawMapOverlay(Canvas c, float h, Track track) {
+        if (!trackMap.ready()) return;
+        float ox = mapRect.left, oy = mapRect.top;
+        c.save();
+        c.clipRect(mapRect);
+        if (track != null && !Double.isNaN(track.startHdg)) {
+            marker(c, trackMap.project(track.startLat, track.startLon), ox, oy, "A", WHITE, h);
+            for (int i = 0; i < track.points.size(); i++) {
+                double[] pt = track.points.get(i);
+                marker(c, trackMap.project(pt[0], pt[1]), ox, oy, Track.letter(i + 1), BLUE, h);
+            }
+            if (track.sprint && track.hasFinish) {
+                marker(c, trackMap.project(track.finishLat, track.finishLon), ox, oy, Track.letter(track.points.size() + 1), GREEN, h);
+            }
+        }
+        if (mode.hasPosition()) {
+            PointF q = trackMap.project(mode.lat(), mode.lon());
+            if (q != null) dot(c, ox + q.x, oy + q.y, h);
+        }
+        c.restore();
+    }
+
+    private void marker(Canvas c, PointF q, float ox, float oy, String letter, int color, float h) {
+        if (q == null) return;
+        marker(c, ox + q.x, oy + q.y, letter, color, h);
+    }
+
+    private void marker(Canvas c, float x, float y, String letter, int color, float h) {
+        float rad = h * 0.026f;
+        fill.setColor(0xFF000000);
+        c.drawCircle(x, y, rad, fill);
+        stroke.setColor(color);
+        stroke.setStrokeWidth(h * 0.005f);
+        c.drawCircle(x, y, rad, stroke);
+        val.setTextSize(h * 0.03f);
+        val.setColor(color);
+        c.drawText(letter, x - val.measureText(letter) / 2, y + h * 0.0105f, val);
+    }
+
+    private void dot(Canvas c, float x, float y, float h) {
+        fill.setColor(RED);
+        fill.setMaskFilter(new BlurMaskFilter(h * 0.03f, BlurMaskFilter.Blur.NORMAL));
+        fill.setAlpha(150);
+        c.drawCircle(x, y, h * 0.03f, fill);
+        fill.setMaskFilter(null);
+        fill.setAlpha(255);
+        c.drawCircle(x, y, h * 0.017f, fill);
+    }
+
+    private void drawButton(Canvas c, float cx, float cy, float h, String text, int color, int action) {
+        if (btnCount >= btn.length) return;
+        RectF button = btn[btnCount];
+        btnAct[btnCount] = action;
+        boolean down = btnDown == btnCount;
+        btnCount++;
         val.setTextSize(h * 0.034f);
         val.setLetterSpacing(0.12f);
         float tw = val.measureText(text);
         float bw = tw + h * 0.12f, bh = h * 0.11f;
         button.set(cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2);
-        buttonShown = true;
         float k = bh * 0.25f;
         path.reset();
         path.moveTo(button.left + k, button.top);
@@ -359,7 +500,7 @@ public class TrackScreen extends FrameLayout {
         path.lineTo(button.left, button.bottom);
         path.lineTo(button.left, button.top + k);
         path.close();
-        fill.setColor(buttonDown ? (color & 0x00FFFFFF) | 0x55000000 : (color & 0x00FFFFFF) | 0x22000000);
+        fill.setColor(down ? (color & 0x00FFFFFF) | 0x55000000 : (color & 0x00FFFFFF) | 0x22000000);
         c.drawPath(path, fill);
         stroke.setColor(color);
         stroke.setStrokeWidth(h * 0.004f);
@@ -405,19 +546,40 @@ public class TrackScreen extends FrameLayout {
         stroke.setStrokeWidth(h * 0.011f);
         c.drawPath(path, stroke);
 
+        // The part of this lap already driven, brighter.
+        double prog = timer.progress();
+        if (!Double.isNaN(prog) && track != null && track.hasOutline()) {
+            double total = 0;
+            for (int i = 0; i + 3 < pts.length; i += 2) total += com.roadtrack.hud.geo.Geo.distance(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+            double want = total * prog, acc = 0;
+            path.reset();
+            p.at(pts[0], pts[1], q);
+            path.moveTo(q[0], q[1]);
+            for (int i = 0; i + 3 < pts.length && acc < want; i += 2) {
+                acc += com.roadtrack.hud.geo.Geo.distance(pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
+                p.at(pts[i + 2], pts[i + 3], q);
+                path.lineTo(q[0], q[1]);
+            }
+            stroke.setColor(0xFF8FC0FF);
+            stroke.setStrokeWidth(h * 0.011f);
+            c.drawPath(path, stroke);
+        }
         if (track != null && !Double.isNaN(track.startHdg)) {
-            drawLine(c, p, track.startLat, track.startLon, track.startHdg, h, WHITE, q);
-            if (track.sprint && track.hasFinish) drawLine(c, p, track.finishLat, track.finishLon, track.finishHdg, h, GREEN, q);
+            p.at(track.startLat, track.startLon, q);
+            marker(c, q[0], q[1], "A", WHITE, h);
+            for (int i = 0; i < track.points.size(); i++) {
+                double[] pt = track.points.get(i);
+                p.at(pt[0], pt[1], q);
+                marker(c, q[0], q[1], Track.letter(i + 1), BLUE, h);
+            }
+            if (track.sprint && track.hasFinish) {
+                p.at(track.finishLat, track.finishLon, q);
+                marker(c, q[0], q[1], Track.letter(track.points.size() + 1), GREEN, h);
+            }
         }
         if (mode.hasPosition()) {
             p.at(mode.lat(), mode.lon(), q);
-            fill.setColor(RED);
-            fill.setMaskFilter(new BlurMaskFilter(h * 0.03f, BlurMaskFilter.Blur.NORMAL));
-            fill.setAlpha(150);
-            c.drawCircle(q[0], q[1], h * 0.03f, fill);
-            fill.setMaskFilter(null);
-            fill.setAlpha(255);
-            c.drawCircle(q[0], q[1], h * 0.017f, fill);
+            dot(c, q[0], q[1], h);
         }
     }
 
@@ -453,30 +615,36 @@ public class TrackScreen extends FrameLayout {
         cap.setTextSize(h * 0.027f);
         c.drawText("SECTORS", x, y, cap);
         y += h * 0.02f;
-        float gap = h * 0.015f, bw = (xr - x - 2 * gap) / 3, bh = h * 0.085f;
+        int n = track == null ? 3 : track.sectorCount();
+        int perRow = n <= 4 ? n : (n + 1) / 2;
+        int rows = (n + perRow - 1) / perRow;
+        float gap = h * 0.015f, bw = (xr - x - (perRow - 1) * gap) / perRow, bh = rows > 1 ? h * 0.07f : h * 0.085f;
         long[] cur = timer.currentSectors();
         LapTimer.Lap prev = timer.lastLap();
+        if (prev != null && prev.sectors.length != n) prev = null; // the sectors changed since
         boolean showLast = !timer.running() || timer.sectorIndex() == 0;
-        for (int k = 0; k < 3; k++) {
+        float y0 = y;
+        for (int k = 0; k < n; k++) {
+            y = y0 + (k / perRow) * (bh + gap);
             long v = showLast ? (prev != null ? prev.sectors[k] : 0) : cur[k];
             long prevV = showLast ? 0 : (prev != null ? prev.sectors[k] : 0);
-            long bestV = track == null ? 0 : track.bestSector[k];
+            long bestV = track == null || k >= track.bestSector.length ? 0 : track.bestSector[k];
             int col = DIM;
             if (v > 0) {
                 if (bestV > 0 && v <= bestV) col = PURPLE;
                 else if (prevV > 0 && v < prevV) col = GREEN;
                 else col = showLast ? WHITE : YELLOW;
             }
-            float bx = x + k * (bw + gap);
+            float bx = x + (k % perRow) * (bw + gap);
             r.set(bx, y, bx + bw, y + bh);
             fill.setColor(v > 0 ? (col & 0x00FFFFFF) | 0x26000000 : 0xFF0D0F12);
             c.drawRoundRect(r, h * 0.01f, h * 0.01f, fill);
             fill.setColor(col);
             c.drawRect(bx, y + bh - h * 0.007f, bx + bw, y + bh, fill);
-            val.setTextSize(h * 0.034f);
+            val.setTextSize(rows > 1 ? h * 0.03f : h * 0.034f);
             val.setColor(v > 0 ? WHITE : DIM);
-            String t = v > 0 ? TrackMode.format(v) : "S" + (k + 1);
-            c.drawText(t, bx + (bw - val.measureText(t)) / 2, y + bh * 0.62f, val);
+            String t = v > 0 ? TrackMode.format(v) : (track == null ? "S" + (k + 1) : track.sectorName(k));
+            c.drawText(t, bx + (bw - val.measureText(t)) / 2, y + bh * 0.64f, val);
         }
         y += bh + h * 0.07f;
 
@@ -519,28 +687,37 @@ public class TrackScreen extends FrameLayout {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (!buttonShown) return false;
-        boolean in = button.contains(e.getX(), e.getY());
+        int hit = -1;
+        for (int i = 0; i < btnCount; i++) if (btn[i].contains(e.getX(), e.getY())) hit = i;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                if (!in) return false;
-                buttonDown = true;
+                if (hit < 0) return false;
+                btnDown = hit;
                 invalidate();
                 return true;
             case MotionEvent.ACTION_UP:
-                if (buttonDown && in && actions != null) {
-                    if (mode.needsFinish()) actions.onSetFinish();
-                    else actions.onSetStart();
+                if (btnDown >= 0 && hit == btnDown && actions != null) {
+                    int a = btnAct[hit];
+                    if (a == ACT_START) actions.onSetStart();
+                    else if (a == ACT_FINISH) actions.onSetFinish();
+                    else actions.onAddPoint();
                 }
-                buttonDown = false;
+                btnDown = -1;
                 invalidate();
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                buttonDown = false;
+                btnDown = -1;
                 invalidate();
                 return true;
             default:
-                return buttonDown;
+                return btnDown >= 0;
         }
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent e) {
+        // The map underneath shouldn't take taps meant for a button.
+        for (int i = 0; i < btnCount; i++) if (btn[i].contains(e.getX(), e.getY())) return true;
+        return false;
     }
 }

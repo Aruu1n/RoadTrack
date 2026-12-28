@@ -67,14 +67,21 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
       preset one / two / three;
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status);
-    - track mode: "track mode", "set start line", "set finish line", "best lap",
-      "reset laps", "exit track".
+    - track mode: "track mode", "set start line", "add point", "set finish line",
+      "best lap", "reset laps", "clear points", "track map", "track shape", "exit track".
 - **Track mode:** a lap timer on a track you make from the road. Tap the flag at the top of
   the sidebar.
-  - **Circuit:** set a start line where you are. Every time you cross it in the same direction
-    is a lap. Lap 1 maps the track and measures its length.
-  - **A to B:** set a start line, drive, and set the finish line at the end. Every run after
-    that is timed.
+  - **Circuit:** set start point A where you are. On the first lap, add points B, C… as you
+    pass them ("Add point here" on the screen or in the sidebar, or "Hey Civvy, add point"),
+    then come back to A. Every time you cross A in the same direction is a lap.
+  - **Points are sectors:** A, B, C and back to A is a loop of three sectors, A–B, B–C and
+    C–A, each timed on its own. Up to 7 points (B to H). With no points, the lap is split into
+    thirds.
+  - **A to B:** set start A, add points on the way if you like, and set the finish at the end.
+    Every run after that is timed, point to point.
+  - **Map view:** the real map under your track, with A, B, C, you, and the part of the lap
+    already driven. Or switch to the track shape on black. A small ring shows how much of
+    the lap is done ("62%").
   - Lap times are worked out between GPS positions, so they're good to about a tenth of a
     second.
   - The screen shows the lap time, the live gap to your best lap with a green or red bar,
@@ -164,7 +171,7 @@ The software is provided without any warranty (see sections 15 and 16 of the [li
 | Now playing, "play Spotify" | `media/NowPlaying.java`, `ui/NowPlayingView.java`, `media/Spotify.java` |
 | Civvy: announcements, commands | `civvy/Civvy.java`, `civvy/CivvyListener.java` |
 | Civvy: voice and hearing | `civvy/PiperVoice.java`, `civvy/Ears.java` |
-| Track mode, lap timing | `track/TrackMode.java`, `track/LapTimer.java`, `track/Track.java`, `ui/TrackScreen.java` |
+| Track mode, lap timing | `track/TrackMode.java`, `track/LapTimer.java`, `track/Track.java`, `ui/TrackScreen.java`, `map/TrackMap.java` |
 | Test drive, lap simulation | `sim/TestDrive.java`, `sim/TrackSim.java` |
 
 ## Free services used
