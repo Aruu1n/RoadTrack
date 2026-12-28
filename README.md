@@ -47,6 +47,9 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
     the chat app's own reply button;
   - voice commands after "Hey Civvy":
     - music: next song, previous, pause, play, volume up / down;
+    - "play Spotify": resumes the last song Spotify played. If Spotify is closed, RoadTrack
+      opens it for a moment, comes straight back to the HUD, and the music starts a few
+      seconds later;
     - messages: "what is the notification" or "read it" (the latest), quiet;
     - "read notifications": Civvy lists up to six recent messages by number ("One, Maria on
       Messenger. Two, …") and you answer "two", "the first one", "next one", "all" or "stop".
@@ -128,7 +131,7 @@ The software is provided without any warranty (see sections 15 and 16 of the [li
 | Speed limit, rain | `route/SpeedLimits.java`, `net/Rain.java` |
 | Screen-off navigation, car auto-start | `NavService.java`, `CarReceiver.java` |
 | Offline map | `map/OfflineMaps.java` |
-| Now playing | `media/NowPlaying.java`, `ui/NowPlayingView.java` |
+| Now playing, "play Spotify" | `media/NowPlaying.java`, `ui/NowPlayingView.java`, `media/Spotify.java` |
 | Civvy: announcements, commands | `civvy/Civvy.java`, `civvy/CivvyListener.java` |
 | Civvy: voice and hearing | `civvy/PiperVoice.java`, `civvy/Ears.java` |
 | Test drive | `sim/TestDrive.java` |

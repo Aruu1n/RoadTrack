@@ -1158,6 +1158,7 @@ public final class Civvy {
         if (has(c, "volume down", "quieter", "softer")) return volume(AudioManager.ADJUST_LOWER);
         if (has(c, "next", "skip")) return media(KeyEvent.KEYCODE_MEDIA_NEXT);
         if (has(c, "previous", "last song", "go back", "back")) return media(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+        if (has(c, "spotify")) return spotify();
         if (has(c, "pause", "stop")) return media(KeyEvent.KEYCODE_MEDIA_PAUSE);
         if (has(c, "play", "resume", "music")) return media(KeyEvent.KEYCODE_MEDIA_PLAY);
         if (has(c, "how long", "how far", "eta", "e t a", "arrival", "time left")) {
@@ -1200,6 +1201,23 @@ public final class Civvy {
     private boolean preset(String p) {
         if (host != null) host.applyPreset(p);
         tone(ToneGenerator.TONE_PROP_ACK);
+        return true;
+    }
+
+    /** "Play Spotify": resumes what Spotify played last. */
+    private boolean spotify() {
+        tone(ToneGenerator.TONE_PROP_ACK);
+        Class<?> hud;
+        try {
+            hud = Class.forName("com.roadtrack.hud.MainActivity");
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+        com.roadtrack.hud.media.Spotify.play(ctx, hud, (installed, playing) -> {
+            if (!installed) say("Spotify isn't installed.", true, null);
+            else if (!playing) say("Couldn't start Spotify.", true, null);
+            Log.i(TAG, "spotify: " + (playing ? "playing" : "not playing"));
+        });
         return true;
     }
 
