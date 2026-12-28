@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Collapsed left-side sidebar handle. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#F7090B0D" />
+            <corners android:topRightRadius="2dp" android:bottomRightRadius="2dp" />
+        </shape>
+    </item>
+    <item android:width="2dp" android:gravity="end|fill_vertical">
+        <shape android:shape="rectangle">
+            <solid android:color="#1AF0FF" />
+        </shape>
+    </item>
+</layer-list>

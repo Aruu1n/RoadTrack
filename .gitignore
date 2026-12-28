@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.cxx/
+
+# Civvy's downloaded voices, recognizer and voice engine (fetched by app/build.gradle)
+/app/libs/*.aar
+/app/src/main/assets/voices/
+/app/src/main/assets/vosk/
+/app/src/main/assets/asset-files.txt

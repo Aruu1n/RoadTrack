@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.RoadTrack" parent="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/hud_black</item>
+        <item name="android:statusBarColor">@color/hud_black</item>
+        <item name="android:navigationBarColor">@color/hud_black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

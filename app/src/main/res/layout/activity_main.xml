@@ -1,0 +1,884 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Landscape HUD. Every component is its own pure-black container on the
+     HudBoard; positions and sizes come from code (defaults + the user's saved
+     layout), so the layout_width/height values below are placeholders. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/hud_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/hud_black">
+
+    <com.roadtrack.hud.ui.HudBoard
+        android:id="@+id/hud_board"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <com.roadtrack.hud.ui.SevenSegmentView
+            android:id="@+id/clock_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/hud_black"
+            android:padding="6dp"
+            app:segText="88:88" />
+
+        <com.roadtrack.hud.ui.SevenSegmentView
+            android:id="@+id/speed_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/hud_black"
+            android:padding="6dp"
+            app:segText="000"
+            app:segUnit="km/h" />
+
+        <!-- MapView is inserted at index 0 from code (TextureView mode). -->
+        <FrameLayout
+            android:id="@+id/map_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/map_frame"
+            android:clipToOutline="true">
+
+            <!-- 3D road hologram (map view 3D BETA), drawn over the map. -->
+            <com.roadtrack.hud.map.HoloRoadView
+                android:id="@+id/holo_road"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- Edge fade (depth effect), between the map (added in code at index 0) and the car. -->
+            <com.roadtrack.hud.ui.MapFadeView
+                android:id="@+id/map_fade"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <com.roadtrack.hud.ui.VehicleMarkerView
+                android:id="@+id/vehicle_marker"
+                android:layout_width="56dp"
+                android:layout_height="56dp" />
+
+            <!-- 3D V2: on climbs and descents the map box turns into the 3D road view (with the car). -->
+            <com.roadtrack.hud.ui.Road3DView
+                android:id="@+id/road3d_map"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- Next road: shows when a turn is coming up, fades away after it. -->
+            <com.roadtrack.hud.ui.TurnBannerView
+                android:id="@+id/turn_banner"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|start"
+                android:layout_margin="10dp" />
+
+            <!-- Green dot: blinks when 3D BETA switches the hologram on, stays while it is on. -->
+            <com.roadtrack.hud.ui.IndicatorDot
+                android:id="@+id/beta_dot"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:visibility="gone" />
+
+            <!-- Required OpenStreetMap credit: shown for a few seconds after start, then fades. -->
+            <TextView
+                android:id="@+id/map_credit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="8dp"
+                android:text="© OpenStreetMap contributors · OpenFreeMap"
+                android:textColor="#80A0A6AD"
+                android:textSize="9sp" />
+
+            <!-- Blue dot: Civvy is listening ("Hey Civvy" heard, or waiting for "read" / "skip"). -->
+            <com.roadtrack.hud.ui.IndicatorDot
+                android:id="@+id/listen_dot"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="top|center_horizontal"
+                android:layout_marginTop="6dp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <com.roadtrack.hud.ui.StatusView
+            android:id="@+id/status_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/hud_black"
+            android:padding="4dp" />
+
+        <com.roadtrack.hud.ui.BatteryView
+            android:id="@+id/battery_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <com.roadtrack.hud.ui.EtaPanel
+            android:id="@+id/eta_panel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+    </com.roadtrack.hud.ui.HudBoard>
+
+    <!-- 3D BETA pop-up: mini 3D road, shown over the battery box on real climbs and descents. -->
+    <com.roadtrack.hud.ui.Road3DView
+        android:id="@+id/road3d"
+        android:layout_width="280dp"
+        android:layout_height="180dp" />
+
+    <!-- Layout sidebar (long-press to open). Slides in from the right edge. -->
+    <LinearLayout
+        android:id="@+id/edit_panel"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/panel_bg"
+        android:clickable="true"
+        android:elevation="16dp"
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingTop="20dp"
+        android:paddingEnd="20dp"
+        android:paddingBottom="20dp"
+        android:visibility="gone">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.22"
+                android:text="LAYOUT"
+                android:textColor="#F2F5F7"
+                android:textSize="14sp" />
+
+            <ImageView
+                android:id="@+id/btn_swap_side"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/row_button_bg"
+                android:contentDescription="Move panel to the other side"
+                android:padding="8dp"
+                android:src="@drawable/ic_swap_horiz"
+                android:tint="#8A9199" />
+
+            <ImageView
+                android:id="@+id/btn_collapse"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/row_button_bg"
+                android:contentDescription="Hide panel"
+                android:padding="8dp"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="#8A9199" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:lineSpacingExtra="2dp"
+            android:text="Drag a box to move it. Drag an edge or corner to resize."
+            android:textColor="#6C737B"
+            android:textSize="12sp" />
+
+        <!-- Settings scroll; header above and DONE below stay put. -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fadingEdgeLength="16dp"
+            android:overScrollMode="never"
+            android:requiresFadingEdge="vertical"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="PRESET" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_preset"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/preset_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="DESTINATION" />
+
+                <TextView
+                    android:id="@+id/dest_current"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:drawableStart="@drawable/ic_place"
+                    android:drawablePadding="6dp"
+                    android:drawableTint="#2F80FF"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:textColor="#C9CED4"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/dest_input"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/input_bg"
+                        android:hint="Search a place or address"
+                        android:imeOptions="actionSearch|flagNoExtractUi|flagNoFullscreen"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:singleLine="true"
+                        android:textColor="#F2F5F7"
+                        android:textColorHint="#5F666E"
+                        android:textCursorDrawable="@null"
+                        android:textSize="13sp" />
+
+                    <ImageView
+                        android:id="@+id/dest_search"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/seg_track"
+                        android:contentDescription="Search"
+                        android:foreground="@drawable/row_button_bg"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_search"
+                        android:tint="#C9CED4" />
+
+                    <ImageView
+                        android:id="@+id/dest_map"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/seg_track"
+                        android:contentDescription="Pick on map"
+                        android:foreground="@drawable/row_button_bg"
+                        android:padding="10dp"
+                        android:src="@drawable/ic_map"
+                        android:tint="#2F80FF" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/dest_message"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="#6C737B"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/dest_results"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical" />
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="20dp"
+                    android:text="BRIGHTNESS" />
+
+                <TextView style="@style/PanelSliderLabel" android:text="Route line" />
+
+                <com.roadtrack.hud.ui.HudSlider
+                    android:id="@+id/slider_route"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelSliderLabel"
+                    android:layout_marginTop="6dp"
+                    android:text="Car dot" />
+
+                <com.roadtrack.hud.ui.HudSlider
+                    android:id="@+id/slider_marker"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelSliderLabel"
+                    android:layout_marginTop="6dp"
+                    android:text="Screen (left = automatic)" />
+
+                <com.roadtrack.hud.ui.HudSlider
+                    android:id="@+id/slider_screen"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="20dp"
+                    android:text="MIRROR" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_mirror"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="20dp"
+                    android:text="MAP VIEW" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_map"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/zoom_label"
+                    style="@style/PanelSliderLabel"
+                    android:layout_marginTop="10dp"
+                    android:text="Zoom" />
+
+                <com.roadtrack.hud.ui.HudSlider
+                    android:id="@+id/slider_zoom"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <LinearLayout
+                    android:id="@+id/tilt_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tilt_label"
+                        style="@style/PanelSliderLabel"
+                        android:layout_marginTop="6dp"
+                        android:text="Tilt" />
+
+                    <com.roadtrack.hud.ui.HudSlider
+                        android:id="@+id/slider_tilt"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/beta_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/PanelSliderLabel"
+                        android:layout_marginTop="6dp"
+                        android:text="Look ahead (3D BETA / V2)" />
+
+                    <com.roadtrack.hud.ui.SegmentedControl
+                        android:id="@+id/seg_ahead"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="Plain 3D on level roads. The road ahead rises in 3D when a climb or descent is coming, and a green dot blinks on the map. Needs a destination."
+                        android:textColor="#6C737B"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/PanelSliderLabel"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="6dp"
+                    android:text="Map shape" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_shape"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <LinearLayout style="@style/PanelSwitchRow" android:layout_marginTop="4dp">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Edge fade" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_fade"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView style="@style/PanelSliderLabel" android:text="Fade strength" />
+
+                <com.roadtrack.hud.ui.HudSlider
+                    android:id="@+id/slider_fade"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="24dp"
+                    android:layout_marginBottom="2dp"
+                    android:text="SHOW ON HUD" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Speed" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_speed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Time" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_clock"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Status" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Battery" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_battery"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="ETA" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_eta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Next-road card" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_turn_card"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Digit background (888)" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_ghost"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView style="@style/PanelSliderLabel" android:layout_marginTop="6dp" android:layout_marginBottom="6dp" android:text="Clock" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_clock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="2dp"
+                    android:text="BATTERY" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Battery icon" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_battery_icon"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Charging colour" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_charge_color"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    style="@style/PanelCaption"
+                    android:layout_marginTop="20dp"
+                    android:layout_marginBottom="2dp"
+                    android:text="ETA" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Finish flag" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_eta_flag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/eta_learned"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btn_eta_reset"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_reset"
+                    android:text="Reset ETA learning" />
+
+                <View style="@style/PanelDivider" />
+
+                <TextView
+                    android:id="@+id/btn_reset"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_reset"
+                    android:text="Reset layout" />
+
+                <TextView
+                    android:id="@+id/btn_cancel_route"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_end_route"
+                    android:drawableTint="#FF6B62"
+                    android:text="End route"
+                    android:textColor="#FF6B62" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="CIVVY" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Voice" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_civvy_voice"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_civvy_voice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Speak directions" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_civvy_directions"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Voice commands (Hey Civvy)" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_civvy_commands"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/civvy_commands_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Say &quot;Hey Civvy&quot;, then: next song, previous, pause, play, volume up / down, read it, quiet, what time is it, how long, focus mode, map only, speed only, show all, my layout. A blue dot shows Civvy is listening. Works offline."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Announce messages" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_civvy"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/civvy_group"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/btn_civvy_access"
+                        style="@style/PanelRowButton"
+                        android:layout_marginTop="4dp"
+                        android:drawableStart="@drawable/ic_reset"
+                        android:text="Allow notification access" />
+
+                    <TextView style="@style/PanelSliderLabel" android:layout_marginTop="10dp" android:text="Say" />
+                    <com.roadtrack.hud.ui.SegmentedControl
+                        android:id="@+id/seg_civvy_privacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/civvy_privacy_note"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:textColor="#6C737B"
+                        android:textSize="12sp" />
+
+                    <TextView style="@style/PanelSliderLabel" android:layout_marginTop="12dp" android:text="Apps" />
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Messenger" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_messenger"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="WhatsApp" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_whatsapp"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Messages (SMS)" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_sms"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Telegram" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_telegram"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Viber" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_viber"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Instagram" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_app_instagram"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <TextView style="@style/PanelSliderLabel" android:layout_marginTop="10dp" android:layout_marginBottom="6dp" android:text="Only these people" />
+                    <EditText
+                        android:id="@+id/civvy_people"
+                        android:layout_width="match_parent"
+                        android:layout_height="40dp"
+                        android:background="@drawable/input_bg"
+                        android:hint="Everyone (or: Maria, Mom, Boss)"
+                        android:imeOptions="actionDone|flagNoExtractUi|flagNoFullscreen"
+                        android:importantForAutofill="no"
+                        android:inputType="textPersonName|textCapWords"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:singleLine="true"
+                        android:textColor="#F2F5F7"
+                        android:textColorHint="#5F666E"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btn_civvy_test"
+                    style="@style/PanelRowButton"
+                    android:layout_marginTop="10dp"
+                    android:drawableStart="@drawable/ic_chevron_right"
+                    android:text="Test Civvy" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="TEST DRIVE" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="2dp"
+                    android:text="20 seconds on a practice road: level, climb, slow sharp corner, descent, level. Shows speed, ETA, route, battery and, in 3D BETA, the hologram turning on and off. Your route and settings are untouched. Back stops it."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btn_test_drive"
+                    style="@style/PanelRowButton"
+                    android:drawableStart="@drawable/ic_map"
+                    android:text="Run test drive" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="CREDITS" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="Map data © OpenStreetMap contributors (ODbL), tiles by OpenFreeMap. Routes by Valhalla (FOSSGIS) and OSRM, search by Nominatim. Voices: Alba (CC BY 4.0) and Cori (public domain) from Piper, run with sherpa-onnx and espeak-ng. Speech recognition: Vosk. RoadTrack is free software under the GNU GPL v3."
+                    android:textColor="#6C737B"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <TextView
+            android:id="@+id/btn_done"
+            style="@style/PanelDoneButton"
+            android:layout_marginTop="14dp"
+            android:text="DONE" />
+    </LinearLayout>
+
+    <!-- Handle left on the screen edge while the sidebar is tucked away. -->
+    <ImageView
+        android:id="@+id/edit_tab"
+        android:layout_width="30dp"
+        android:layout_height="88dp"
+        android:layout_gravity="end|center_vertical"
+        android:background="@drawable/panel_tab_bg"
+        android:contentDescription="Show layout panel"
+        android:elevation="16dp"
+        android:paddingStart="6dp"
+        android:scaleType="center"
+        android:src="@drawable/ic_chevron_left"
+        android:tint="#1AF0FF"
+        android:visibility="gone" />
+
+    <!-- Destination map picker: a normal, movable map. Hold to drop a pin, then GO HERE. -->
+    <FrameLayout
+        android:id="@+id/map_picker"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#000000"
+        android:clickable="true"
+        android:elevation="24dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/picker_map_container"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_margin="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/picker_close"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/picker_button_bg"
+                android:contentDescription="Close map"
+                android:padding="12dp"
+                android:src="@drawable/ic_end_route"
+                android:tint="#F2F5F7" />
+
+            <TextView
+                android:id="@+id/picker_hint"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/picker_button_bg"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical"
+                android:letterSpacing="0.04"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="Press and hold on the map to drop a pin"
+                android:textColor="#C9CED4"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/picker_recenter"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:background="@drawable/picker_button_bg"
+            android:contentDescription="Go to my position"
+            android:padding="11dp"
+            android:src="@drawable/ic_my_location"
+            android:tint="#F2F5F7" />
+
+        <LinearLayout
+            android:id="@+id/picker_panel"
+            android:layout_width="560dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/panel_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="12dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/picker_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="#F2F5F7"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/picker_sub"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/picker_go"
+                style="@style/PanelDoneButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginStart="14dp"
+                android:paddingStart="22dp"
+                android:paddingEnd="22dp"
+                android:text="GO HERE" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

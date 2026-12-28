@@ -1,0 +1,112 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.roadtrack.hud'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.roadtrack.hud'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '0.1'
+        ndk { abiFilters 'arm64-v8a' } // the phone; keeps the APK small
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // OpenGL ES build of MapLibre: TextureView mode (needed for the rounded map
+    // corners and the mirrored HUD) is the most mature on this backend.
+    implementation 'org.maplibre.gl:android-sdk-opengl:13.8.1'
+    implementation 'androidx.annotation:annotation:1.9.1'
+    // Civvy: offline voices (Piper via sherpa-onnx, Apache-2.0) and offline "Hey Civvy" (Vosk, Apache-2.0)
+    implementation files('libs/sherpa-onnx-1.13.8.aar')
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
+    implementation 'com.alphacephei:vosk-android:0.3.47@aar'
+    implementation 'net.java.dev.jna:jna:5.13.0@aar'
+}
+
+// ---------------------------------------------------------------------------------------
+// Civvy's voices and speech recognizer are big (about 200 MB), so they are not kept in git.
+// The first build (or Android Studio sync) downloads them from their official releases:
+//   sherpa-onnx (Apache-2.0)  https://github.com/k2-fsa/sherpa-onnx
+//   Piper voices Alba (CC BY 4.0) and Cori (public domain)  https://github.com/rhasspy/piper
+//   Vosk small English model (Apache-2.0)  https://alphacephei.com/vosk/models
+// Delete app/libs/*.aar or app/src/main/assets/{voices,vosk} to download them again.
+// ---------------------------------------------------------------------------------------
+def sherpaVersion = '1.13.8'
+def ttsModels = 'https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models'
+
+def download = { String url, File to ->
+    to.parentFile.mkdirs()
+    File part = new File(to.path + '.part')
+    println "RoadTrack: downloading ${url}"
+    def c = new URL(url).openConnection()
+    c.setRequestProperty('User-Agent', 'RoadTrack-build')
+    c.inputStream.withStream { i -> part.withOutputStream { o -> o << i } }
+    if (!part.renameTo(to)) throw new GradleException("could not save ${to}")
+}
+
+def fetchCivvyFiles = {
+    File aar = file("libs/sherpa-onnx-${sherpaVersion}.aar")
+    if (!aar.exists()) {
+        download("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-${sherpaVersion}.aar", aar)
+    }
+    File assets = file('src/main/assets')
+    File tmp = file("${buildDir}/civvy-downloads")
+    ['alba', 'cori'].each { name ->
+        File model = new File(assets, "voices/${name}/model.onnx")
+        if (model.exists()) return
+        String pkg = "vits-piper-en_GB-${name}-medium"
+        File tar = new File(tmp, "${pkg}.tar.bz2")
+        if (!tar.exists()) download("${ttsModels}/${pkg}.tar.bz2", tar)
+        File out = new File(tmp, pkg)
+        copy { from tarTree(resources.bzip2(tar)); into tmp }
+        copy {
+            from(new File(out, "en_GB-${name}-medium.onnx")) { rename { 'model.onnx' } }
+            from(new File(out, 'tokens.txt'))
+            from(new File(out, 'MODEL_CARD'))
+            into new File(assets, "voices/${name}")
+        }
+        File espeak = new File(assets, 'voices/espeak-ng-data')
+        if (!espeak.exists()) copy { from new File(out, 'espeak-ng-data'); into espeak }
+    }
+    File vosk = new File(assets, 'vosk')
+    if (!new File(vosk, 'am').exists()) {
+        String pkg = 'vosk-model-small-en-us-0.15'
+        File zip = new File(tmp, "${pkg}.zip")
+        if (!zip.exists()) download("https://alphacephei.com/vosk/models/${pkg}.zip", zip)
+        copy {
+            from zipTree(zip)
+            into vosk
+            eachFile { f -> f.relativePath = new RelativePath(true, f.relativePath.segments.drop(1) as String[]) }
+            includeEmptyDirs = false
+        }
+    }
+    // List of files the app copies out of the APK on first start (AssetManager.list is slow).
+    File list = new File(assets, 'asset-files.txt')
+    if (!list.exists()) {
+        def names = []
+        ['voices/espeak-ng-data', 'vosk'].each { dir ->
+            fileTree(new File(assets, dir)).visit { d ->
+                if (!d.directory) names << "${dir}/${d.relativePath.pathString}"
+            }
+        }
+        list.text = names.sort().join('\n') + '\n'
+    }
+}
+// Runs while Gradle reads this file, so Android Studio sees the voice library on the first sync.
+fetchCivvyFiles()

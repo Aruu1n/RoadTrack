@@ -1,0 +1,10 @@
+<resources>
+    <declare-styleable name="SevenSegmentView">
+        <attr name="segText" format="string" />
+        <attr name="segUnit" format="string" />
+        <attr name="segLitColor" format="color" />
+        <attr name="segGhostColor" format="color" />
+        <attr name="segDimColor" format="color" />
+        <attr name="segGlow" format="boolean" />
+    </declare-styleable>
+</resources>

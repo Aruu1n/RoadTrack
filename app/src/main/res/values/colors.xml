@@ -1,0 +1,9 @@
+<resources>
+    <color name="hud_black">#000000</color>
+    <color name="hud_lit">#F2F5F7</color>
+    <color name="hud_ghost">#16191D</color>
+    <color name="hud_dim">#34383E</color>
+    <color name="hud_label">#C3C8CE</color>
+    <color name="hud_divider">#3F444B</color>
+    <color name="map_bg">#000000</color>
+</resources>

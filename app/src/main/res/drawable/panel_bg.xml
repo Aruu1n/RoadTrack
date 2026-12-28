@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sidebar: near-black panel with a 2dp cyan accent stripe on its inner edge. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#F7090B0D" />
+        </shape>
+    </item>
+    <item android:width="2dp" android:gravity="start|fill_vertical">
+        <shape android:shape="rectangle">
+            <solid android:color="#1AF0FF" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,111 @@
+# RoadTrack
+
+A minimalist navigation HUD for Android, made to be reflected in a car windshield.
+Pure black screen, seven-segment digits, a 3D map that follows the road, and **Civvy**,
+a short-spoken voice assistant that works offline.
+
+Free and open source (GNU GPL v3). No accounts and no API keys.
+
+## Features
+
+- **HUD:** speed, time, ETA (minutes and distance), battery and a status line. You can move,
+  resize and hide every box.
+- **Mirror modes** for the windshield reflection: normal, mirrored left/right, mirrored
+  up/down, or 180°.
+- **Map:** 2D or 3D follow view, box or circle shape, edge fade, a red car dot, the route,
+  a dimmer alternative route, and a next-road card that fades away on its own.
+- **Hills:** *3D BETA* opens a small 3D road pop-up before a real climb or descent.
+  *3D V2* turns the whole map box into that 3D road. Both go back to the normal map when
+  the road levels out.
+- **Presets:** MINE (your layout), ALL, FOCUS (big map and time), MAP only, SPEED only.
+- **Civvy (offline voice):**
+  - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
+  - chat message announcements that stay discreet: "Maria, on Messenger. A question.",
+    or "…Read it?";
+  - voice commands after "Hey Civvy": next song, previous, pause, play, volume up / down,
+    read it, quiet, what time is it, how long, focus mode, map only, speed only, show all,
+    my layout.
+- **Test drive:** a 20-second practice route in the sidebar, to see everything working
+  without driving.
+
+## Build and run
+
+1. Install [Android Studio](https://developer.android.com/studio). Open this folder and let
+   Gradle sync. The first sync downloads Civvy's voices, voice engine and speech recognizer
+   (about 200 MB, see *Credits*), so it takes a while.
+2. On the phone, turn on **Developer options → USB debugging**. On Xiaomi phones, also turn
+   on **Install via USB**.
+3. Plug in the phone, pick it in the device list and press **Run**.
+4. Allow location. For voice commands, allow the microphone. For message announcements,
+   turn on *Announce messages* in the sidebar and allow notification access.
+
+The app is built for 64-bit ARM phones (`arm64-v8a`) and was made on a Redmi Note 12 4G.
+
+## Use it
+
+| Action | How |
+|---|---|
+| Set a destination | Share a place from Google Maps (or any `geo:` link) to RoadTrack, or search in the sidebar |
+| Open the sidebar / layout mode | Long-press anywhere. Drag a box to move it, drag its edges to resize. |
+| Windshield reflection | Double-tap anywhere to cycle the mirror modes |
+| Presets, voice, map view, brightness | Sidebar |
+
+## Privacy
+
+- Location goes only to the route and search services below, to plan the route.
+- Message announcements read notifications on the phone. Nothing is stored or sent
+  anywhere, and only the apps and people you switch on are announced.
+- Voice commands are recognized on the phone (Vosk). Audio never leaves it. RoadTrack
+  only listens while it is on screen.
+- Release builds don't write message text or what Civvy hears to the system log.
+
+## Safety
+
+RoadTrack is a hobby project, not certified navigation. Set it up before you drive, keep your
+eyes on the road, and follow local laws about phones and displays in the car.
+
+## Code map
+
+| Area | File |
+|---|---|
+| Screen, sidebar, presets, display modes | `MainActivity.java` |
+| Movable/resizable boxes | `ui/HudBoard.java` |
+| Seven-segment digits | `ui/SevenSegmentView.java` |
+| GPS and speed smoothing | `gps/LocationTracker.java` |
+| Map, route lines, follow camera | `map/HudMap.java`, `assets/hud_style.json` |
+| 3D road view (BETA pop-up and V2) | `ui/Road3DView.java`, `route/ClimbDetector.java` |
+| Routing | `route/ValhallaRouter.java`, `route/OsrmRouter.java` |
+| Next-road card | `ui/TurnBannerView.java` |
+| Civvy: announcements, commands | `civvy/Civvy.java`, `civvy/CivvyListener.java` |
+| Civvy: voice and hearing | `civvy/PiperVoice.java`, `civvy/Ears.java` |
+| Test drive | `sim/TestDrive.java` |
+
+## Free services used
+
+These public servers are free but meant for light use, so heavy use is not allowed. If many
+people use the app, run your own servers.
+
+- Map tiles: [OpenFreeMap](https://openfreemap.org)
+- Routing: [Valhalla](https://valhalla1.openstreetmap.de) (FOSSGIS), falling back to the
+  [OSRM](https://project-osrm.org) demo server
+- Search: [Nominatim](https://nominatim.openstreetmap.org)
+  ([usage policy](https://operations.osmfoundation.org/policies/nominatim/))
+
+## Credits
+
+- Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+  Tiles by [OpenFreeMap](https://openfreemap.org).
+- [MapLibre Native](https://github.com/maplibre/maplibre-native) (BSD-2-Clause).
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) runs the voices.
+  It uses [espeak-ng](https://github.com/espeak-ng/espeak-ng) (GPL-3.0) to read text, which is
+  why RoadTrack is GPL-3.0.
+- Voices from [Piper](https://github.com/rhasspy/piper):
+  - **Alba** (`en_GB-alba-medium`): dataset licensed
+    [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
+  - **Cori** (`en_GB-cori-medium`): public domain, from LibriVox recordings.
+- Speech recognition: [Vosk](https://alphacephei.com/vosk/) with `vosk-model-small-en-us-0.15`
+  (Apache-2.0).
+
+## License
+
+RoadTrack is free software under the [GNU General Public License v3.0](LICENSE).
