@@ -429,6 +429,16 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         board.setSlotVisible("music", musicMode() == MUSIC_BOX && ("mine".equals(p) || "all".equals(p)));
     }
 
+    private void setMusicMode(int mode) {
+        prefs.edit().putInt(PREF_MUSIC, mode).apply();
+        ((SegmentedControl) findViewById(R.id.seg_music)).setSelectedIndex(mode);
+        ((TextView) findViewById(R.id.music_note)).setText(MUSIC_NOTES[mode]);
+        ((ToggleSwitch) findViewById(R.id.toggle_music)).setChecked(mode == MUSIC_BOX, false);
+        syncMusicBox();
+        startNowPlaying();
+        if (mode == MUSIC_BOX && nowPlaying != null) musicView.setTrack(nowPlaying.now());
+    }
+
     private void startNowPlaying() {
         if (nowPlaying == null) {
             nowPlaying = new NowPlaying(this, new NowPlaying.Listener() {
@@ -1153,7 +1163,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     // ------------------------------------------------------------ presets
 
     private static final String[] MUSIC_NOTES = {
-            "When a new song starts, a card with the song and artist slides onto the map, then fades away.",
+            "When music starts or the song changes, a card with the song and artist slides onto the map, then fades away.",
             "A NOW PLAYING box on the HUD with the song, artist and progress. Move and resize it in Layout.",
             "Music is not shown.",
     };
@@ -1319,10 +1329,9 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             ui.postDelayed(() -> { if (nowPlaying != null) nowPlaying.pretend(t[0], t.length > 1 ? t[1] : ""); }, 1500);
         }
         if (debuggable && intent != null && intent.getIntExtra("music_mode", -1) >= 0) {
-            prefs.edit().putInt(PREF_MUSIC, intent.getIntExtra("music_mode", 0)).apply();
+            int mode = intent.getIntExtra("music_mode", 0);
             intent.removeExtra("music_mode");
-            syncMusicBox();
-            startNowPlaying();
+            setMusicMode(mode);
         }
         if (debuggable && intent != null && intent.getBooleanExtra("test_offline", false)) {
             intent.removeExtra("test_offline");
@@ -2009,12 +2018,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         });
         SegmentedControl music = findViewById(R.id.seg_music);
         music.setOptions("POP-UP", "BOX", "OFF");
-        music.setOnSelectListener(i -> {
-            prefs.edit().putInt(PREF_MUSIC, i).apply();
-            ((TextView) findViewById(R.id.music_note)).setText(MUSIC_NOTES[i]);
-            syncMusicBox();
-            startNowPlaying();
-        });
+        music.setOnSelectListener(this::setMusicMode);
+        // Also in the box list: on = the NOW PLAYING box, off = back to the pop-up.
+        ((ToggleSwitch) findViewById(R.id.toggle_music)).setOnCheckedChangeListener(on ->
+                setMusicMode(on ? MUSIC_BOX : MUSIC_POPUP));
         ((ToggleSwitch) findViewById(R.id.toggle_rain)).setOnCheckedChangeListener(v ->
                 prefs.edit().putBoolean(PREF_RAIN, v).apply());
         ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setOnCheckedChangeListener(v -> {
@@ -2140,6 +2147,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         ((ToggleSwitch) findViewById(R.id.toggle_speed_limit)).setChecked(prefs.getBoolean(PREF_LIMIT, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_heat)).setChecked(prefs.getBoolean(PREF_HEAT, true), false);
         ((SegmentedControl) findViewById(R.id.seg_music)).setSelectedIndex(musicMode());
+        ((ToggleSwitch) findViewById(R.id.toggle_music)).setChecked(musicMode() == MUSIC_BOX, false);
         ((TextView) findViewById(R.id.music_note)).setText(MUSIC_NOTES[musicMode()]);
         ((ToggleSwitch) findViewById(R.id.toggle_rain)).setChecked(prefs.getBoolean(PREF_RAIN, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setChecked(prefs.getBoolean(CarReceiver.PREF_AUTOSTART, false), false);

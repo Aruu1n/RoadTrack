@@ -50,7 +50,7 @@ public final class NowPlaying {
         /** Anything changed (track, play/pause, position). {@code t} is null when nothing is playing. */
         void onUpdate(Track t);
 
-        /** A different song started playing (not the first one seen, not a resume). */
+        /** Music started: a new song, or playing again after a pause of 30 s or more. */
         void onNewSong(Track t);
     }
 
@@ -59,8 +59,10 @@ public final class NowPlaying {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private MediaSessionManager msm;
     private MediaController current;
+    private static final long RESUME_MS = 30_000; // a shorter pause and resume shows nothing
     private String lastKey;        // title|artist of the last song seen
-    private boolean seenOne;
+    private boolean wasPlaying;
+    private long pausedSince;      // elapsedRealtime when the music stopped, 0 = never seen stopped
     private boolean running;
 
     public NowPlaying(Context ctx, Listener listener) {
@@ -164,13 +166,18 @@ public final class NowPlaying {
         Track t = current == null ? null : track(current);
         if (t != null && t.title.isEmpty()) t = null;
         listener.onUpdate(t);
-        if (t == null || !t.playing) return;
-        String key = t.title + "|" + t.artist;
-        if (!key.equals(lastKey)) {
-            lastKey = key;
-            if (seenOne) listener.onNewSong(t);
-            seenOne = true;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (t == null || !t.playing) {
+            if (wasPlaying) pausedSince = now;
+            wasPlaying = false;
+            return;
         }
+        String key = t.title + "|" + t.artist;
+        boolean newSong = !key.equals(lastKey);
+        boolean resumed = !wasPlaying && (pausedSince == 0 || now - pausedSince >= RESUME_MS);
+        lastKey = key;
+        wasPlaying = true;
+        if (newSong || resumed) listener.onNewSong(t);
     }
 
     private Track track(MediaController c) {

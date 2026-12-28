@@ -492,6 +492,13 @@
                         android:layout_height="wrap_content" />
                 </LinearLayout>
                 <LinearLayout style="@style/PanelSwitchRow">
+                    <TextView style="@style/PanelSwitchLabel" android:text="Now playing" />
+                    <com.roadtrack.hud.ui.ToggleSwitch
+                        android:id="@+id/toggle_music"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+                <LinearLayout style="@style/PanelSwitchRow">
                     <TextView style="@style/PanelSwitchLabel" android:text="Next-road card" />
                     <com.roadtrack.hud.ui.ToggleSwitch
                         android:id="@+id/toggle_turn_card"

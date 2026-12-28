@@ -26,9 +26,10 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
 - **Home and Work:** save the current destination as Home or Work, then pick it from the list
   or say "Hey Civvy, take me home" / "go to work".
 - **Trip summary** on arrival: distance, time and average speed.
-- **Now playing:** when a new song starts (Spotify, YouTube Music or any player), a card with
-  the song and artist slides onto the map and fades away. Or choose BOX in the sidebar for a
-  NOW PLAYING box with a progress line that you can move and resize like the others, or OFF.
+- **Now playing:** when music starts or the song changes (Spotify, YouTube Music or any
+  player), a card with the song and artist slides onto the map and fades away. Turn on
+  **Now playing** in the box list to get a NOW PLAYING box instead, with a progress line, that
+  you can move and resize like the others. (Also under NOW PLAYING: POP-UP, BOX or OFF.)
 - **Keeps navigating with the screen off** or another app in front (a "RoadTrack is
   navigating" notification shows while a route is on).
 - **Offline map:** saves the map around the route (or 15 km around you), about 5 MB for a city,
