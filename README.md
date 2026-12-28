@@ -119,8 +119,11 @@ app, and never during a route), and it is always in the sidebar under **Safety**
   dashboard in the sun can overheat. Stop using it if the phone gets hot.
 - **Never leave the phone inside a parked car.** Heat can damage the battery.
 - Keep the phone flat and secured so it can't slide or block your view.
-- Directions, speed and arrival times can be wrong. Always follow road signs and traffic rules,
-  and obey local laws on phones in vehicles.
+- **Check your local laws on phone mounts and phone use while driving before using RoadTrack.**
+  Rules differ by country and region: some limit where a device may sit on the dashboard or
+  windshield, and most ban handling a phone while driving.
+- Don't place the phone or a mount over an airbag panel.
+- Directions, speed and arrival times can be wrong. Always follow road signs and traffic rules.
 
 The software is provided without any warranty (see sections 15 and 16 of the [license](LICENSE)).
 
