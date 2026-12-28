@@ -36,6 +36,8 @@ public final class TrackMap {
     private double lapLen;
     private int anchorY, anchorH;
     private LongSupplier clock;
+    private boolean hadFix;
+    private Track waitAt;
 
     public TrackMap(Context ctx, String styleJson) {
         MapLibreMapOptions options = MapLibreMapOptions.createFromAttributes(ctx)
@@ -55,6 +57,7 @@ public final class TrackMap {
             if (clock != null) hud.setClock(clock);
             if (anchorH > 0) hud.setVehicleAnchor(anchorY, anchorH);
             hud.start();
+            if (waitAt != null) showStart(waitAt);
         }));
     }
 
@@ -92,9 +95,20 @@ public final class TrackMap {
         return map.getProjection().toScreenLocation(new LatLng(lat, lon));
     }
 
+    /** Before any position: wait at the start line A, looking along the track. */
+    public void showStart(Track t) {
+        if (hadFix || t == null || Double.isNaN(t.startHdg)) return;
+        waitAt = t;
+        if (hud == null) return;
+        buildRoute(t);
+        hud.jumpTo(t.startLat, t.startLon, t.startHdg);
+        if (tracker != null) hud.showRouteProgress(route, new RouteTracker(route).update(t.startLat, t.startLon));
+    }
+
     /** A position: follow it, on the track when the car is on it. */
     public void onFix(Track t, double lat, double lon, double bearing, double kmh, long time) {
         if (hud == null) return;
+        hadFix = true;
         buildRoute(t);
         Route snap = null;
         double along = Double.NaN;

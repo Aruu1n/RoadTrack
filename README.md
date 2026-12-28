@@ -67,23 +67,25 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
       preset one / two / three;
     - boxes: "disable time", "hide the map", "enable charge and ETA" (time, speed, charge,
       ETA, map, status);
-    - track mode: "track mode", "set start line", "add point", "set finish line",
-      "best lap", "reset laps", "clear points", "mute", "unmute", "exit track".
+    - track mode: "track mode", "set start line", "add sector", "set finish line",
+      "best lap", "reset laps", "clear sectors", "mute", "unmute", "exit track".
   - **Mute:** tap the speaker by the lap time, use the sidebar switch, or say "Hey Civvy,
     mute". Lap callouts, directions and read-outs go quiet while track mode is on; answers
     to "Hey Civvy" still speak. It stays muted next time until you unmute.
 - **Track mode:** a lap timer on a track you make from the road. Tap the flag at the top of
   the sidebar.
-  - **Circuit:** set start point A where you are. On the first lap, add points B, C… as you
-    pass them ("Add point here" on the screen or in the sidebar, or "Hey Civvy, add point"),
-    then come back to A. Every time you cross A in the same direction is a lap.
-  - **Points are sectors:** A, B, C and back to A is a loop of three sectors, A–B, B–C and
-    C–A, each timed on its own. Up to 7 points (B to H). With no points, the lap is split into
-    thirds.
-  - **A to B:** set start A, add points on the way if you like, and set the finish at the end.
-    Every run after that is timed, point to point.
+  - **Circuit:** set start A where you are and drive a lap back to A. Every time you cross A
+    in the same direction is a lap.
+  - **Sectors:** "Add sector on map" in the sidebar opens the movable map, like picking a
+    destination, with your track in blue. Press and hold on the track to place sector B,
+    C… (it snaps onto the track), then ADD SECTOR. A, B, C and back to A is three sectors,
+    A–B, B–C and C–A, each timed on its own. Up to 7 (B to H). With none, the lap is split
+    into thirds. You can also tap ADD SECTOR on screen as you drive the first lap, or say
+    "Hey Civvy, add sector".
+  - **A to B:** set start A and the finish, then add sectors on the map if you like. Every
+    run after that is timed, sector by sector.
   - **Screen:** the HUD's 3D map in the middle, following you with the track ahead in blue
-    and the points lettered. The lap progress has its own box (a ring and "62%", with metres
+    and the sectors lettered. Before the first GPS fix it waits at A. The lap progress has its own box (a ring and "62%", with metres
     done), and the whole track in 2D has its own mini box with A, B, C and you on it.
   - Lap times are worked out between GPS positions, so they're good to about a tenth of a
     second.

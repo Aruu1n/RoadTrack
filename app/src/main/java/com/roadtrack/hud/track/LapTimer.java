@@ -278,7 +278,7 @@ public final class LapTimer {
     }
 
     private void endSector(long t) {
-        cur[sector] = t - sectorStart;
+        cur[sector] = sectorStart < 0 ? 0 : t - sectorStart;
         sectorStart = t;
         sector++;
     }
@@ -312,6 +312,50 @@ public final class LapTimer {
         if (running) {
             sector = at;
             endSector(t); // the sector up to this point ends here
+        }
+        return Track.letter(at + 1);
+    }
+
+    /**
+     * The spot on the learned track nearest (lat, lon): {lat, lon, heading, metres from A,
+     * metres away}, or null before the track is known.
+     */
+    public double[] snap(double lat, double lon) {
+        double[] o = track == null ? null : track.outline;
+        if (o == null || o.length < 4) return null;
+        double best = Double.MAX_VALUE, acc = 0;
+        double[] out = null;
+        for (int i = 0; i + 3 < o.length; i += 2) {
+            double seg = Geo.distance(o[i], o[i + 1], o[i + 2], o[i + 3]);
+            double d = Geo.distanceToSegment(lat, lon, o[i], o[i + 1], o[i + 2], o[i + 3]);
+            if (d < best && seg > 0.5) {
+                best = d;
+                double toA = Geo.distance(o[i], o[i + 1], lat, lon);
+                double f = Math.max(0, Math.min(1, Math.sqrt(Math.max(0, toA * toA - d * d)) / seg));
+                out = new double[]{o[i] + (o[i + 2] - o[i]) * f, o[i + 1] + (o[i + 3] - o[i + 1]) * f,
+                        Geo.bearing(o[i], o[i + 1], o[i + 2], o[i + 3]), acc + seg * f, d};
+            }
+            acc += seg;
+        }
+        if (out != null && acc > 0 && track.lengthM > 0) out[3] *= track.lengthM / acc;
+        return out;
+    }
+
+    /**
+     * A sector point picked on the map, already on the track ({@link #snap}). It goes in order
+     * along the lap; a lap in progress carries on with its sectors counted afresh.
+     */
+    public String addPointOnTrack(double[] s) {
+        if (track == null || track.points.size() >= Track.MAX_POINTS) return null;
+        int at = 0;
+        while (at < track.points.size() && track.points.get(at)[3] < s[3]) at++;
+        track.points.add(at, new double[]{s[0], s[1], s[2], s[3]});
+        track.bestSector = new long[track.sectorCount()];
+        if (running) {
+            java.util.Arrays.fill(cur, 0);
+            sector = 0;
+            while (sector < track.points.size() && track.points.get(sector)[3] < lapDist) sector++;
+            sectorStart = -1; // this sector's time is unknown: it started before the change
         }
         return Track.letter(at + 1);
     }
@@ -376,7 +420,7 @@ public final class LapTimer {
         lap.sectors = new long[n];
         boolean timed = track.points.isEmpty() ? track.lengthM > 0 : true;
         if (timed && sector == n - 1) {
-            cur[n - 1] = t - sectorStart;
+            cur[n - 1] = sectorStart < 0 ? 0 : t - sectorStart;
             System.arraycopy(cur, 0, lap.sectors, 0, n);
         } else if (!track.points.isEmpty()) {
             System.arraycopy(cur, 0, lap.sectors, 0, Math.min(sector, n)); // the ones timed

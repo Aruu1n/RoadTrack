@@ -467,10 +467,10 @@ public class TrackScreen extends FrameLayout {
             float y = mapRect.top + mapRect.height() * 0.15f;
             if (sprintOpen) {
                 float dx = mapRect.width() * 0.24f;
-                if (more) drawButton(c, cx - dx, y, h, "POINT " + next, BLUE, ACT_POINT);
+                if (more) drawButton(c, cx - dx, y, h, "SECTOR " + next, BLUE, ACT_POINT);
                 drawButton(c, more ? cx + dx : cx, y, h, "FINISH " + next, GREEN, ACT_FINISH);
             } else if (learning && more) {
-                drawButton(c, cx, y, h, "ADD POINT " + next + " HERE", BLUE, ACT_POINT);
+                drawButton(c, cx, y, h, "ADD SECTOR " + next + " HERE", BLUE, ACT_POINT);
             }
         } else if (mode.pendingStart()) {
             message(c, h, "Start line marked. Drive off through it.");

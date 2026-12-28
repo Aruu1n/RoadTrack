@@ -306,7 +306,7 @@
                         android:id="@+id/btn_track_point"
                         style="@style/PanelRowButton"
                         android:drawableStart="@drawable/ic_place"
-                        android:text="Add point here" />
+                        android:text="Add sector on map" />
 
                     <TextView
                         android:id="@+id/btn_track_finish"
@@ -318,7 +318,7 @@
                         android:id="@+id/btn_track_clear_points"
                         style="@style/PanelRowButton"
                         android:drawableStart="@drawable/ic_end_route"
-                        android:text="Clear points" />
+                        android:text="Clear sectors" />
 
                     <TextView
                         android:id="@+id/btn_track_reset"

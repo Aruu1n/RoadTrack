@@ -47,6 +47,34 @@ public final class MapPicker {
     }
 
     /**
+     * Track mode: pick a sector point on the track instead of a destination. The track is
+     * drawn with its points; a hold anywhere near it snaps onto it.
+     */
+    public interface TrackPick {
+        /** The track, lat/lon pairs. */
+        double[] outline();
+
+        boolean closed();
+
+        /** Points already set: {lat, lon} with their letters. */
+        java.util.List<double[]> marks();
+
+        java.util.List<String> markLetters();
+
+        /** The spot on the track nearest (lat, lon), or null if too far from it. */
+        double[] snap(double lat, double lon);
+
+        /** {title, line under it} for a snapped spot. */
+        String[] describe(double[] snapped);
+
+        String hint();
+
+        String button();
+
+        void picked(double[] snapped);
+    }
+
+    /**
      * OpenFreeMap's dark style (free, no key, same tiles as the HUD map) plus layers it
      * leaves out: shops, schools and other places with icons, house numbers, and
      * clearer building outlines, so an exact spot can be found. Bundled in assets.
@@ -70,6 +98,8 @@ public final class MapPicker {
     private GeoJsonSource pinSource, meSource;
     private double meLat = Double.NaN, meLon = Double.NaN;
     private Destination picked;
+    private TrackPick trackPick;
+    private double[] trackPicked;
     private int lookup = 0;
 
     public MapPicker(Activity activity, ExecutorService io, Listener listener) {
@@ -86,6 +116,14 @@ public final class MapPicker {
         activity.findViewById(R.id.picker_close).setOnClickListener(v -> close());
         activity.findViewById(R.id.picker_recenter).setOnClickListener(v -> recenter());
         activity.findViewById(R.id.picker_go).setOnClickListener(v -> {
+            if (trackPick != null) {
+                if (trackPicked == null) return;
+                TrackPick tp = trackPick;
+                double[] sp = trackPicked;
+                close();
+                tp.picked(sp);
+                return;
+            }
             if (picked == null) return;
             Destination d = picked;
             close();
@@ -100,6 +138,23 @@ public final class MapPicker {
     /** Opens centred on the car (or the last known spot); NaN = world view until a position exists. */
     public void open(double lat, double lon) {
         if (isOpen()) return;
+        trackPick = null;
+        hint.setText("Press and hold on the map to drop a pin");
+        ((TextView) activity.findViewById(R.id.picker_go)).setText("GO HERE");
+        show(lat, lon);
+    }
+
+    /** Opens on the whole track to pick a sector point on it. */
+    public void openTrack(double lat, double lon, TrackPick p) {
+        if (isOpen()) return;
+        trackPick = p;
+        trackPicked = null;
+        hint.setText(p.hint());
+        ((TextView) activity.findViewById(R.id.picker_go)).setText(p.button());
+        show(lat, lon); // the camera is fitted to the track once the map is up
+    }
+
+    private void show(double lat, double lon) {
         meLat = lat;
         meLon = lon;
         picked = null;
@@ -131,6 +186,10 @@ public final class MapPicker {
             s.setAttributionEnabled(false);
             m.setStyle(new Style.Builder().fromJson(readAsset(STYLE_ASSET)), this::onStyle);
             m.addOnMapLongClickListener(point -> {
+                if (trackPick != null) {
+                    pickOnTrack(point);
+                    return true;
+                }
                 if (!pinOnPlace(point)) dropPin(point.getLatitude(), point.getLongitude(), null);
                 return true;
             });
@@ -149,10 +208,94 @@ public final class MapPicker {
         style.addLayer(new CircleLayer("picker-me-dot", "picker-me").withProperties(
                 circleRadius(7f), circleColor("#E3141C"), circleStrokeColor("#FF7070"), circleStrokeWidth(2f)));
         // The pin: blue like the route, with a soft halo.
+        if (trackPick != null) addTrack(style);
         style.addLayer(new CircleLayer("picker-pin-halo", "picker-pin").withProperties(
                 circleRadius(24f), circleColor("#2F80FF"), circleOpacity(0.25f), circleBlur(0.6f)));
         style.addLayer(new CircleLayer("picker-pin-dot", "picker-pin").withProperties(
                 circleRadius(9f), circleColor("#2F80FF"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)));
+    }
+
+    /** The track as a blue line with its lettered points, the camera fitted to it. */
+    private void addTrack(Style style) {
+        double[] o = trackPick.outline();
+        StringBuilder line = new StringBuilder("{\"type\":\"Feature\",\"properties\":{},\"geometry\":{\"type\":\"LineString\",\"coordinates\":[");
+        double minLa = 90, maxLa = -90, minLo = 180, maxLo = -180;
+        for (int i = 0; i + 1 < o.length; i += 2) {
+            if (i > 0) line.append(',');
+            line.append(String.format(Locale.US, "[%.7f,%.7f]", o[i + 1], o[i]));
+            minLa = Math.min(minLa, o[i]);
+            maxLa = Math.max(maxLa, o[i]);
+            minLo = Math.min(minLo, o[i + 1]);
+            maxLo = Math.max(maxLo, o[i + 1]);
+        }
+        if (trackPick.closed() && o.length >= 2) line.append(String.format(Locale.US, ",[%.7f,%.7f]", o[1], o[0]));
+        line.append("]}}");
+        style.addSource(new GeoJsonSource("picker-track", line.toString()));
+        style.addLayer(new org.maplibre.android.style.layers.LineLayer("picker-track-glow", "picker-track").withProperties(
+                org.maplibre.android.style.layers.PropertyFactory.lineColor("#2F80FF"),
+                org.maplibre.android.style.layers.PropertyFactory.lineWidth(14f),
+                org.maplibre.android.style.layers.PropertyFactory.lineOpacity(0.25f),
+                org.maplibre.android.style.layers.PropertyFactory.lineBlur(6f)));
+        style.addLayer(new org.maplibre.android.style.layers.LineLayer("picker-track-line", "picker-track").withProperties(
+                org.maplibre.android.style.layers.PropertyFactory.lineColor("#2F80FF"),
+                org.maplibre.android.style.layers.PropertyFactory.lineWidth(5f),
+                org.maplibre.android.style.layers.PropertyFactory.lineCap("round"),
+                org.maplibre.android.style.layers.PropertyFactory.lineJoin("round")));
+        StringBuilder marks = new StringBuilder("{\"type\":\"FeatureCollection\",\"features\":[");
+        java.util.List<double[]> ms = trackPick.marks();
+        java.util.List<String> ls = trackPick.markLetters();
+        for (int i = 0; i < ms.size(); i++) {
+            if (i > 0) marks.append(',');
+            marks.append(String.format(Locale.US,
+                    "{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\",\"coordinates\":[%.7f,%.7f]},\"properties\":{\"l\":\"%s\",\"a\":%s}}",
+                    ms.get(i)[1], ms.get(i)[0], ls.get(i), "A".equals(ls.get(i))));
+        }
+        marks.append("]}");
+        style.addSource(new GeoJsonSource("picker-marks", marks.toString()));
+        style.addLayer(new CircleLayer("picker-marks-dot", "picker-marks").withProperties(
+                circleRadius(13f), circleColor("#000000"), circleStrokeWidth(3f),
+                circleStrokeColor(org.maplibre.android.style.expressions.Expression.switchCase(
+                        org.maplibre.android.style.expressions.Expression.get("a"),
+                        org.maplibre.android.style.expressions.Expression.literal("#F2F5F7"),
+                        org.maplibre.android.style.expressions.Expression.literal("#2F80FF")))));
+        style.addLayer(new org.maplibre.android.style.layers.SymbolLayer("picker-marks-letter", "picker-marks").withProperties(
+                org.maplibre.android.style.layers.PropertyFactory.textField(org.maplibre.android.style.expressions.Expression.get("l")),
+                org.maplibre.android.style.layers.PropertyFactory.textFont(new String[]{"Noto Sans Regular"}),
+                org.maplibre.android.style.layers.PropertyFactory.textSize(14f),
+                org.maplibre.android.style.layers.PropertyFactory.textColor("#F2F5F7"),
+                org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap(true),
+                org.maplibre.android.style.layers.PropertyFactory.textIgnorePlacement(true)));
+        if (o.length >= 4 && map != null) {
+            float d = activity.getResources().getDisplayMetrics().density;
+            map.moveCamera(CameraUpdateFactory.newLatLngBounds(new org.maplibre.android.geometry.LatLngBounds.Builder()
+                    .include(new LatLng(minLa, minLo)).include(new LatLng(maxLa, maxLo)).build(), Math.round(70 * d)));
+        }
+    }
+
+    /** Debug: as if the map was held at (lat, lon), then optionally the button pressed. */
+    public void debugHold(double lat, double lon, boolean press) {
+        if (map == null) return;
+        LatLng at = new LatLng(lat, lon);
+        if (trackPick != null) pickOnTrack(at);
+        else dropPin(lat, lon, null);
+        if (press) activity.findViewById(R.id.picker_go).performClick();
+    }
+
+    /** A hold on the track map: snap onto the track and name the sector point. */
+    private void pickOnTrack(LatLng at) {
+        double[] sp = trackPick.snap(at.getLatitude(), at.getLongitude());
+        if (sp == null) {
+            hint.setText("Hold on the blue track, away from the other letters");
+            hint.setVisibility(View.VISIBLE);
+            return;
+        }
+        trackPicked = sp;
+        if (pinSource != null) pinSource.setGeoJson(point(sp[0], sp[1]));
+        String[] t = trackPick.describe(sp);
+        hint.setVisibility(View.GONE);
+        title.setText(t[0]);
+        sub.setText(t[1]);
+        panel.setVisibility(View.VISIBLE);
     }
 
     /**
@@ -236,6 +379,8 @@ public final class MapPicker {
         map = null;
         pinSource = null;
         meSource = null;
+        trackPick = null;
+        trackPicked = null;
     }
 
     // Forwarded from the activity while open.

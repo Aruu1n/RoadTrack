@@ -226,13 +226,50 @@ public final class TrackMode implements LapTimer.Listener {
         Track t = track();
         if (t == null || !hasStart()) return "Set the start line first.";
         if (!hasPosition()) return "Waiting for GPS.";
-        if (t.sprint && t.hasFinish) return "The finish is set. Clear points to change the sectors.";
+        if (t.sprint && t.hasFinish) return "The finish is set. Clear sectors to change them.";
         double hdg = Double.isNaN(bearing) || kmh < HEADING_KMH ? Double.NaN : bearing;
-        if (Double.isNaN(hdg)) return "Drive through the point to add it.";
+        if (Double.isNaN(hdg)) return "Drive through the spot to add the sector.";
         String l = timer.addPoint(lat, lon, hdg, android.os.SystemClock.elapsedRealtime());
         save();
         host.onTrackChanged();
-        return l == null ? "That's the most points: " + Track.MAX_POINTS + "." : "Point " + l + " set.";
+        return l == null ? "That's the most sectors." : "Sector " + l + " set.";
+    }
+
+    /** How far from the track a pick on the map may be and still snap onto it. */
+    private static final double PICK_SNAP_M = 60;
+
+    /** Why a sector can't be picked on the map yet, or null when it can. */
+    public String cantPickSector() {
+        Track t = track();
+        if (t == null || !hasStart()) return "Set the start line first.";
+        if (!t.hasOutline()) return t.sprint ? "Finish one run first so the track is known. Or add sectors as you drive."
+                : "Drive one lap first so the track is known. Or add sectors as you drive.";
+        if (t.points.size() >= Track.MAX_POINTS) return "That's the most sectors.";
+        return null;
+    }
+
+    /** Sectors shorter than this aren't worth timing. */
+    private static final double MIN_SECTOR_M = 40;
+
+    /**
+     * The spot on the track nearest a pick on the map, or null if it's too far from the track
+     * or too close to A, the finish or another sector.
+     */
+    public double[] snapToTrack(double lat, double lon) {
+        double[] s = timer.snap(lat, lon);
+        if (s == null || s[4] > PICK_SNAP_M) return null;
+        Track t = track();
+        if (s[3] < MIN_SECTOR_M || (t.lengthM > 0 && t.lengthM - s[3] < MIN_SECTOR_M)) return null;
+        for (double[] p : t.points) if (Math.abs(p[3] - s[3]) < MIN_SECTOR_M) return null;
+        return s;
+    }
+
+    /** A sector picked on the map (already snapped onto the track). */
+    public String addSectorOnMap(double[] snapped) {
+        String l = timer.addPointOnTrack(snapped);
+        save();
+        host.onTrackChanged();
+        return l == null ? "That's the most sectors." : "Sector " + l + " set.";
     }
 
     /** Simulation: a point at a given place and time. */

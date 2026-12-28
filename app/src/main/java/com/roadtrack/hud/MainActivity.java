@@ -91,6 +91,7 @@ import org.maplibre.android.maps.Style;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -1019,6 +1020,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             public void onTrackChanged() {
                 if (trackScreen.getVisibility() == View.VISIBLE) trackScreen.refresh();
                 if (editPanel.getVisibility() == View.VISIBLE) syncTrackPanel();
+                TrackMap tm = trackScreen.trackMap();
+                if (tm != null) tm.showStart(track.track());
             }
 
             @Override
@@ -1049,10 +1052,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 setTrackMute(!prefs.getBoolean(TrackMode.PREF_MUTE, false));
             }
         });
-        findViewById(R.id.btn_track_point).setOnClickListener(v -> toast(track.addPointHere()));
+        findViewById(R.id.btn_track_point).setOnClickListener(v -> openSectorPicker());
         findViewById(R.id.btn_track_clear_points).setOnClickListener(v -> {
             track.clearPoints();
-            toast("Points cleared");
+            toast("Sectors cleared");
         });
 
         findViewById(R.id.btn_track).setOnClickListener(v -> setTrackMode(!track.isOn()));
@@ -1107,6 +1110,84 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         syncTrackPanel();
     }
 
+    /** Track mode: pick a sector on the track on the movable map, like a destination. */
+    private void openSectorPicker() {
+        String no = track.cantPickSector();
+        if (no != null) {
+            toast(no);
+            return;
+        }
+        Track t = track.track();
+        hideKeyboard();
+        double lat = lastFix != null ? lastFix.lat : Double.NaN, lon = lastFix != null ? lastFix.lon : Double.NaN;
+        mapPicker.openTrack(lat, lon, new MapPicker.TrackPick() {
+            @Override
+            public double[] outline() {
+                return t.outline;
+            }
+
+            @Override
+            public boolean closed() {
+                return !t.sprint;
+            }
+
+            @Override
+            public List<double[]> marks() {
+                List<double[]> m = new ArrayList<>();
+                m.add(new double[]{t.startLat, t.startLon});
+                for (double[] p : t.points) m.add(new double[]{p[0], p[1]});
+                if (t.sprint && t.hasFinish) m.add(new double[]{t.finishLat, t.finishLon});
+                return m;
+            }
+
+            @Override
+            public List<String> markLetters() {
+                List<String> l = new ArrayList<>();
+                for (int i = 0; i <= t.points.size() + (t.sprint && t.hasFinish ? 1 : 0); i++) l.add(Track.letter(i));
+                return l;
+            }
+
+            @Override
+            public double[] snap(double la, double lo) {
+                return track.snapToTrack(la, lo);
+            }
+
+            @Override
+            public String[] describe(double[] s) {
+                int at = 0;
+                while (at < t.points.size() && t.points.get(at)[3] < s[3]) at++;
+                String from = Track.letter(at);
+                String to = at < t.points.size() ? Track.letter(at + 1)
+                        : t.sprint ? Track.letter(t.points.size() + 1) : "A";
+                String title = "Sector " + Track.letter(at + 1) + "  \u00B7  " + Math.round(s[3]) + " m from A";
+                String me = Track.letter(at + 1);
+                String sub = t.points.isEmpty()
+                        ? "Splits the lap into A\u2013" + me + " and " + me + "\u2013" + to + "."
+                        : "Splits " + from + "\u2013" + to + " into " + from + "\u2013" + me + " and " + me + "\u2013"
+                        + (at < t.points.size() ? Track.letter(at + 2) : to) + "."
+                        + (at < t.points.size() ? " Later letters move up one." : "");
+                return new String[]{title, sub};
+            }
+
+            @Override
+            public String hint() {
+                return "Press and hold on the track to place sector " + Track.letter(t.points.size() + 1);
+            }
+
+            @Override
+            public String button() {
+                return "ADD SECTOR";
+            }
+
+            @Override
+            public void picked(double[] s) {
+                String m = track.addSectorOnMap(s);
+                if (editPanel.getVisibility() == View.VISIBLE) toast(m); // the sidebar covers the screen
+                else trackScreen.showMessage(m, 3000);
+            }
+        });
+    }
+
     /** Mutes or unmutes track mode (kept for next time). */
     private void setTrackMute(boolean on) {
         prefs.edit().putBoolean(TrackMode.PREF_MUTE, on).apply();
@@ -1135,6 +1216,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         TrackMap m = trackScreen.trackMap();
         if (want && m == null) {
             trackScreen.setTrackMap(new TrackMap(this, readAsset("hud_style.json")));
+            trackScreen.trackMap().showStart(track.track());
         } else if (!want && m != null) {
             trackScreen.setTrackMap(null);
             m.destroy();
@@ -1154,11 +1236,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         boolean sprint = track.sprint();
         ((SegmentedControl) findViewById(R.id.seg_track_type)).setSelectedIndex(sprint ? 1 : 0);
         findViewById(R.id.btn_track_clear_points).setVisibility(t != null && !t.points.isEmpty() ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.btn_track_point)).setText(t == null ? "Add point here"
-                : "Add point " + Track.letter(t.points.size() + 1) + " here");
+        ((TextView) findViewById(R.id.btn_track_point)).setText("Add sector on map");
         ((TextView) findViewById(R.id.track_type_note)).setText(sprint
-                ? "A to B: set start A, add points B, C\u2026 on the way, and set the finish at the end. Each point starts a sector."
-                : "Circuit: set start A, then add points B, C\u2026 as you drive the first lap and come back to A. Each point starts a sector: A\u2013B, B\u2013C, C\u2013A.");
+                ? "A to B: set start A and the finish, then add sectors B, C\u2026 on the map (hold on the track), or tap SECTOR on screen as you drive."
+                : "Circuit: set start A and drive one lap, then add sectors B, C\u2026 on the map (hold on the track). On the first lap you can also tap ADD SECTOR on screen as you drive. Sectors run A\u2013B, B\u2013C, C\u2013A.");
         findViewById(R.id.btn_track_finish).setVisibility(sprint ? View.VISIBLE : View.GONE);
         findViewById(R.id.btn_track_delete).setVisibility(t != null ? View.VISIBLE : View.GONE);
 
@@ -1222,7 +1303,16 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     /** Civvy and debug: "on", "off", "start", "finish", "reset", "best". Returns what to say. */
     private String trackVoice(String action) {
+        // Debug: "pickmap" opens the sector map; "pick:lat,lon[,go]" holds on it (adb can't).
+        if (action.startsWith("pick:")) {
+            String[] a = action.substring(5).split(",");
+            mapPicker.debugHold(Double.parseDouble(a[0]), Double.parseDouble(a[1]), a.length > 2);
+            return null;
+        }
         switch (action) {
+            case "pickmap":
+                openSectorPicker();
+                return null;
             case "on":
                 setTrackMode(true);
                 return null;
@@ -1257,7 +1347,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             }
             case "clearpoints":
                 track.clearPoints();
-                return "Points cleared.";
+                return "Sectors cleared.";
 
             case "best": {
                 Track t = track.track();
