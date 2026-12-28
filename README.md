@@ -59,10 +59,26 @@ The app is built for 64-bit ARM phones (`arm64-v8a`) and was made on a Redmi Not
   only listens while it is on screen.
 - Release builds don't write message text or what Civvy hears to the system log.
 
-## Safety
+## Why
 
-RoadTrack is a hobby project, not certified navigation. Set it up before you drive, keep your
-eyes on the road, and follow local laws about phones and displays in the car.
+Lots of people have an old phone lying in a drawer. RoadTrack turns one into a heads-up display:
+lay it on the dashboard and its pure-black screen reflects only the bright parts into the
+windshield.
+
+## Safety and disclaimer
+
+RoadTrack is a hobby project, not certified navigation. You use it at your own risk. The app
+shows this once at first start, and it is always in the sidebar under **Safety**.
+
+- Set the destination and layout before you drive. Don't handle the phone while driving.
+- **Made for night drives.** In daylight the reflection is hard to see, and a phone on the
+  dashboard in the sun can overheat. Stop using it if the phone gets hot.
+- **Never leave the phone inside a parked car.** Heat can damage the battery.
+- Keep the phone flat and secured so it can't slide or block your view.
+- Directions, speed and arrival times can be wrong. Always follow road signs and traffic rules,
+  and obey local laws on phones in vehicles.
+
+The software is provided without any warranty (see sections 15 and 16 of the [license](LICENSE)).
 
 ## Code map
 

@@ -732,6 +732,17 @@
 
                 <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
 
+                <TextView style="@style/PanelCaption" android:text="SAFETY" />
+
+                <TextView
+                    android:id="@+id/safety_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:lineSpacingExtra="2dp"
+                    android:textColor="#6C737B"
+                    android:textSize="11sp" />
+
                 <TextView style="@style/PanelCaption" android:text="CREDITS" />
 
                 <TextView

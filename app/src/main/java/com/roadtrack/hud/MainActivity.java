@@ -369,7 +369,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         super.onStart();
         mapView.onStart();
         mapPicker.onStart();
-        startGpsOrAskPermission();
+        if (prefs.getBoolean(PREF_DISCLAIMER, false)) startGpsOrAskPermission();
+        else showDisclaimer();
         ui.post(clockTick);
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     }
@@ -1055,6 +1056,75 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         }
     }
 
+    // ------------------------------------------------------------------ disclaimer
+
+    private static final String PREF_DISCLAIMER = "disclaimer_ok_v1";
+    private View disclaimer;
+
+    static final String DISCLAIMER_TEXT =
+            "RoadTrack is a hobby project, not certified navigation. You use it at your own risk.\n\n"
+            + "\u2022  Set the destination and layout before you drive. Don't handle the phone while driving.\n\n"
+            + "\u2022  Made for night drives. In daylight the reflection is hard to see, and a phone on the "
+            + "dashboard in the sun can overheat. Stop using it if the phone gets hot.\n\n"
+            + "\u2022  Never leave the phone inside a parked car. Heat can damage the battery.\n\n"
+            + "\u2022  Keep the phone flat and secured so it can't slide or block your view.\n\n"
+            + "\u2022  Directions, speed and arrival times can be wrong. Always follow road signs and traffic "
+            + "rules, and obey local laws on phones in vehicles.";
+
+    /** Shown once, at first start, before RoadTrack asks for location. Never mirrored. */
+    private void showDisclaimer() {
+        if (disclaimer != null) return;
+        float d = getResources().getDisplayMetrics().density;
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setBackgroundColor(0xFF000000);
+        scroll.setClickable(true); // nothing behind it reacts to touches
+        scroll.setFillViewport(true);
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int pad = (int) (24 * d);
+        col.setPadding(pad, pad, pad, pad);
+
+        TextView title = new TextView(this);
+        title.setText("BEFORE YOU DRIVE");
+        title.setTextColor(0xFFE8EAED);
+        title.setTextSize(15);
+        title.setLetterSpacing(0.16f);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        col.addView(title);
+
+        TextView body = new TextView(this);
+        body.setText(DISCLAIMER_TEXT);
+        body.setTextColor(0xFFA0A6AD);
+        body.setTextSize(13);
+        body.setLineSpacing(2 * d, 1f);
+        android.widget.LinearLayout.LayoutParams bodyLp = new android.widget.LinearLayout.LayoutParams(
+                (int) Math.min(560 * d, getResources().getDisplayMetrics().widthPixels - 2 * pad),
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
+        bodyLp.topMargin = (int) (16 * d);
+        bodyLp.bottomMargin = (int) (20 * d);
+        col.addView(body, bodyLp);
+
+        TextView ok = new TextView(this, null, 0, R.style.PanelDoneButton);
+        ok.setText("I UNDERSTAND");
+        android.widget.LinearLayout.LayoutParams okLp = new android.widget.LinearLayout.LayoutParams(
+                (int) (240 * d), (int) (46 * d));
+        col.addView(ok, okLp);
+        ok.setOnClickListener(v -> {
+            prefs.edit().putBoolean(PREF_DISCLAIMER, true).apply();
+            ((android.view.ViewGroup) disclaimer.getParent()).removeView(disclaimer);
+            disclaimer = null;
+            startGpsOrAskPermission();
+        });
+
+        scroll.addView(col, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        disclaimer = scroll;
+        // Added beside the HUD, not inside it, so mirror modes never flip the text.
+        addContentView(disclaimer, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
     // ------------------------------------------------------------------ GPS
 
     private boolean hasLocationPermission() {
@@ -1375,7 +1445,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (!board.isEditing()) gestures.onTouchEvent(ev);
+        if (!board.isEditing() && disclaimer == null) gestures.onTouchEvent(ev);
         return super.dispatchTouchEvent(ev);
     }
 
@@ -1489,6 +1559,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         });
         findViewById(R.id.btn_test_drive).setOnClickListener(v -> startTestDrive());
         setupCivvy();
+        ((TextView) findViewById(R.id.safety_note)).setText(DISCLAIMER_TEXT);
         View credit = findViewById(R.id.map_credit);
         credit.animate().alpha(0f).setStartDelay(8000).setDuration(1500)
                 .withEndAction(() -> credit.setVisibility(View.GONE)).start();
