@@ -18,7 +18,7 @@ import java.util.Locale;
  * rate-limited and with no uptime guarantee. Fine for development; for daily
  * use, run your own OSRM (one Docker command) and change {@link #DEFAULT_SERVER}.
  */
-public final class OsrmRouter implements Router {
+public final class OsrmRouter implements Router, LegRouter {
 
     public static final String DEFAULT_SERVER = "https://router.project-osrm.org";
 
@@ -26,6 +26,40 @@ public final class OsrmRouter implements Router {
 
     public OsrmRouter(String server) {
         this.server = server.endsWith("/") ? server.substring(0, server.length() - 1) : server;
+    }
+
+    /** Road shapes through the stops, one per leg (joined from each leg's steps). */
+    @Override
+    public List<List<double[]>> legs(List<double[]> stops) throws IOException {
+        StringBuilder url = new StringBuilder(server).append("/route/v1/driving/");
+        for (int i = 0; i < stops.size(); i++) {
+            if (i > 0) url.append(';');
+            url.append(String.format(Locale.US, "%.6f,%.6f", stops.get(i)[1], stops.get(i)[0]));
+        }
+        url.append("?overview=false&geometries=polyline6&steps=true&alternatives=false");
+        try {
+            JSONObject json = new JSONObject(Http.get(url.toString()));
+            if (!"Ok".equals(json.optString("code"))) throw new IOException("No route (" + json.optString("code") + ")");
+            JSONArray legs = json.getJSONArray("routes").getJSONObject(0).getJSONArray("legs");
+            List<List<double[]>> out = new java.util.ArrayList<>();
+            for (int i = 0; i < legs.length(); i++) {
+                List<double[]> leg = new java.util.ArrayList<>();
+                JSONArray steps = legs.getJSONObject(i).getJSONArray("steps");
+                for (int s = 0; s < steps.length(); s++) {
+                    for (double[] p : Geo.decodePolyline(steps.getJSONObject(s).getString("geometry"), 6)) {
+                        if (!leg.isEmpty()) {
+                            double[] q = leg.get(leg.size() - 1);
+                            if (Math.abs(q[0] - p[0]) < 1e-7 && Math.abs(q[1] - p[1]) < 1e-7) continue;
+                        }
+                        leg.add(p);
+                    }
+                }
+                out.add(leg);
+            }
+            return out;
+        } catch (JSONException e) {
+            throw new IOException("Bad routing response", e);
+        }
     }
 
     @Override

@@ -275,43 +275,6 @@ public final class TrackMode implements LapTimer.Listener {
         return l == null ? "That's the most sectors." : "Sector " + l + " set.";
     }
 
-    /** How far from the track a pick on the map may be and still snap onto it. */
-    private static final double PICK_SNAP_M = 60;
-
-    /** Why a sector can't be picked on the map yet, or null when it can. */
-    public String cantPickSector() {
-        Track t = track();
-        if (t == null || !hasStart()) return "Set the start line first.";
-        if (!t.hasOutline()) return t.sprint ? "Finish one run first so the track is known. Or add sectors as you drive."
-                : "Drive one lap first so the track is known. Or add sectors as you drive.";
-        if (t.points.size() >= Track.MAX_POINTS) return "That's the most sectors.";
-        return null;
-    }
-
-    /** Sectors shorter than this aren't worth timing. */
-    private static final double MIN_SECTOR_M = 40;
-
-    /**
-     * The spot on the track nearest a pick on the map, or null if it's too far from the track
-     * or too close to A, the finish or another sector.
-     */
-    public double[] snapToTrack(double lat, double lon) {
-        double[] s = timer.snap(lat, lon);
-        if (s == null || s[4] > PICK_SNAP_M) return null;
-        Track t = track();
-        if (s[3] < MIN_SECTOR_M || (t.lengthM > 0 && t.lengthM - s[3] < MIN_SECTOR_M)) return null;
-        for (double[] p : t.points) if (Math.abs(p[3] - s[3]) < MIN_SECTOR_M) return null;
-        return s;
-    }
-
-    /** A sector picked on the map (already snapped onto the track). */
-    public String addSectorOnMap(double[] snapped) {
-        String l = timer.addPointOnTrack(snapped);
-        save();
-        host.onTrackChanged();
-        return l == null ? "That's the most sectors." : "Sector " + l + " set.";
-    }
-
     /** Simulation: a point at a given place and time. */
     public void addPointAt(double lat, double lon, double hdg, long t) {
         if (track() == null) return;
@@ -367,6 +330,45 @@ public final class TrackMode implements LapTimer.Listener {
             }
         }
         return "Track " + n;
+    }
+
+    // ------------------------------------------------------------ drawing on the map
+
+    /** A draft of the current track to edit on the map, or a new one when {@code fresh}. */
+    public TrackDraft draft(boolean fresh) {
+        return TrackDraft.of(fresh ? null : track(), prefs.getBoolean(PREF_SPRINT, false));
+    }
+
+    /**
+     * Saves a track drawn on the map.
+     * @param asNew a new track; otherwise the current one is changed (its lap records are
+     *              cleared when its line or sectors moved, as old times no longer compare)
+     * @return what to tell the user
+     */
+    public String saveDraft(TrackDraft d, boolean asNew) {
+        Track t = asNew ? null : track();
+        if (t == null) {
+            t = new Track();
+            t.id = "t" + System.currentTimeMillis();
+            t.name = nextName();
+            tracks.add(0, t);
+            while (tracks.size() > MAX_TRACKS) tracks.remove(tracks.size() - 1);
+            asNew = true;
+        } else if (!d.driven()) {
+            // The line may have moved: old lap times no longer compare. (A driven line stays
+            // the same, so its best lap stays; sector records always start again.)
+            t.bestMs = 0;
+            t.bestDist = null;
+            t.bestTime = null;
+        }
+        d.writeTo(t);
+        prefs.edit().putBoolean(PREF_SPRINT, t.sprint).apply();
+        timer.abortLap();
+        select(t);
+        save();
+        int s = t.sectorCount();
+        return (asNew ? t.name + " saved" : t.name + " updated") + ": " + s + " sectors, "
+                + String.format(java.util.Locale.US, "%.2f km", t.lengthM / 1000) + ".";
     }
 
     // ------------------------------------------------------------ saved tracks

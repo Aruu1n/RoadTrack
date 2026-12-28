@@ -24,6 +24,8 @@ public final class Track {
 
     /** A to B: a separate finish line. */
     public boolean sprint;
+    /** Drawn on the map (the line follows the roads) rather than learned by driving it. */
+    public boolean planned;
     public boolean hasFinish;
     public double finishLat, finishLon, finishHdg;
 
@@ -88,6 +90,7 @@ public final class Track {
         o.put("name", name);
         o.put("sLat", startLat).put("sLon", startLon).put("sHdg", startHdg);
         o.put("sprint", sprint);
+        if (planned) o.put("planned", true);
         if (hasFinish) o.put("fLat", finishLat).put("fLon", finishLon).put("fHdg", finishHdg);
         if (outline != null) o.put("outline", doubles(outline));
         o.put("length", lengthM);
@@ -118,6 +121,7 @@ public final class Track {
         t.startLon = o.optDouble("sLon");
         t.startHdg = o.optDouble("sHdg");
         t.sprint = o.optBoolean("sprint");
+        t.planned = o.optBoolean("planned");
         t.hasFinish = o.has("fLat");
         if (t.hasFinish) {
             t.finishLat = o.optDouble("fLat");

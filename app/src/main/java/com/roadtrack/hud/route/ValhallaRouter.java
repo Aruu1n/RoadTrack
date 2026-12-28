@@ -18,7 +18,7 @@ import java.util.List;
  * OSRM assumes near-speed-limit driving the whole way (OSRM was ~2x optimistic
  * on provincial routes in testing, while both agree on expressways).
  */
-public final class ValhallaRouter implements Router {
+public final class ValhallaRouter implements Router, LegRouter {
 
     public static final String DEFAULT_SERVER = "https://valhalla1.openstreetmap.de";
 
@@ -65,6 +65,32 @@ public final class ValhallaRouter implements Router {
                 }
             }
             return route;
+        } catch (JSONException e) {
+            throw new IOException("Bad routing response", e);
+        }
+    }
+
+    /**
+     * Track mode: the road route through every stop in order, one shape per leg (stop i to
+     * stop i+1). Each leg starts where its stop meets the road.
+     */
+    @Override
+    public List<List<double[]>> legs(List<double[]> stops) throws IOException {
+        try {
+            JSONArray locs = new JSONArray();
+            for (double[] p : stops) locs.put(new JSONObject().put("lat", p[0]).put("lon", p[1]).put("type", "break"));
+            JSONObject req = new JSONObject()
+                    .put("locations", locs)
+                    .put("costing", "auto")
+                    .put("units", "kilometers")
+                    .put("directions_type", "none");
+            JSONObject json = new JSONObject(Http.postJson(server + "/route", req.toString()));
+            JSONObject trip = json.optJSONObject("trip");
+            if (trip == null) throw new IOException("No route (" + json.optString("error", "unknown") + ")");
+            JSONArray legs = trip.getJSONArray("legs");
+            List<List<double[]>> out = new java.util.ArrayList<>();
+            for (int i = 0; i < legs.length(); i++) out.add(Geo.decodePolyline(legs.getJSONObject(i).getString("shape"), 6));
+            return out;
         } catch (JSONException e) {
             throw new IOException("Bad routing response", e);
         }

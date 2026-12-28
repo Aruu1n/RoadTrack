@@ -66,7 +66,9 @@ import com.roadtrack.hud.route.EtaCalibrator;
 import com.roadtrack.hud.route.ValhallaRouter;
 import com.roadtrack.hud.sim.TestDrive;
 import com.roadtrack.hud.sim.TrackSim;
+import com.roadtrack.hud.map.TrackEditor;
 import com.roadtrack.hud.map.TrackMap;
+import com.roadtrack.hud.track.TrackDraft;
 import com.roadtrack.hud.track.LapTimer;
 import com.roadtrack.hud.track.Track;
 import com.roadtrack.hud.track.TrackMode;
@@ -540,6 +542,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private final Router router = new FallbackRouter(
             new ValhallaRouter(ValhallaRouter.DEFAULT_SERVER), new OsrmRouter(OsrmRouter.DEFAULT_SERVER));
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    // The track editor's own thread, so a slow route server never holds up navigation.
+    private final ExecutorService trackIo = Executors.newSingleThreadExecutor();
+    private final com.roadtrack.hud.route.LegRouter[] trackRouters = {
+            new ValhallaRouter(ValhallaRouter.DEFAULT_SERVER), new OsrmRouter(OsrmRouter.DEFAULT_SERVER)};
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private LocationTracker.Fix lastFix;
@@ -747,6 +753,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         NavService.stop(this);
         gps.stop();
         io.shutdownNow();
+        trackIo.shutdownNow();
         bg.shutdownNow();
         if (offline != null) offline.cancel();
         mapPicker.close();
@@ -1069,7 +1076,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 if (m != null) trackScreen.showMessage(m, 2500);
             }
         });
-        findViewById(R.id.btn_track_point).setOnClickListener(v -> openSectorPicker());
+        findViewById(R.id.btn_track_point).setOnClickListener(v -> openTrackEditor(false));
+        findViewById(R.id.btn_track_new_map).setOnClickListener(v -> openTrackEditor(true));
         findViewById(R.id.btn_track_clear_points).setOnClickListener(v -> {
             track.clearPoints();
             toast("Sectors cleared");
@@ -1165,82 +1173,48 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         syncTrackPanel();
     }
 
-    /** Track mode: pick a sector on the track on the movable map, like a destination. */
-    private void openSectorPicker() {
-        String no = track.cantPickSector();
-        if (no != null) {
-            toast(no);
-            return;
-        }
-        Track t = track.track();
+    /**
+     * The track editor on the movable map: place A, B, C…, drag, insert and delete sectors,
+     * the line following the roads. {@code fresh} starts a new track; otherwise the current one.
+     */
+    private void openTrackEditor(boolean fresh) {
         hideKeyboard();
-        double lat = lastFix != null ? lastFix.lat : Double.NaN, lon = lastFix != null ? lastFix.lon : Double.NaN;
-        mapPicker.openTrack(lat, lon, new MapPicker.TrackPick() {
-            @Override
-            public double[] outline() {
-                return t.outline;
+        double lat = Double.NaN, lon = Double.NaN;
+        if (lastFix != null) {
+            lat = lastFix.lat;
+            lon = lastFix.lon;
+        } else {
+            android.location.Location l = hasLocationPermission() ? gps.lastKnown() : null;
+            if (l != null) {
+                lat = l.getLatitude();
+                lon = l.getLongitude();
             }
+        }
+        TrackDraft draft = track.draft(fresh);
+        final boolean isNew = fresh || track.track() == null;
+        mapPicker.openMode(lat, lon, new TrackEditor(this, trackIo, trackRouters, draft, (ed, d) -> {
+            Track cur = track.track();
+            if (!isNew && cur != null && cur.bestMs > 0 && !d.driven()) {
+                new android.app.AlertDialog.Builder(this)
+                        .setMessage("Update " + cur.name + "? Its best lap times are cleared, since the line may have moved.")
+                        .setPositiveButton("Update", (x, w) -> finishTrackEdit(d, false))
+                        .setNeutralButton("Save as new", (x, w) -> finishTrackEdit(d, true))
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            } else {
+                finishTrackEdit(d, isNew);
+            }
+        }));
+    }
 
-            @Override
-            public boolean closed() {
-                return !t.sprint;
-            }
-
-            @Override
-            public List<double[]> marks() {
-                List<double[]> m = new ArrayList<>();
-                m.add(new double[]{t.startLat, t.startLon});
-                for (double[] p : t.points) m.add(new double[]{p[0], p[1]});
-                if (t.sprint && t.hasFinish) m.add(new double[]{t.finishLat, t.finishLon});
-                return m;
-            }
-
-            @Override
-            public List<String> markLetters() {
-                List<String> l = new ArrayList<>();
-                for (int i = 0; i <= t.points.size() + (t.sprint && t.hasFinish ? 1 : 0); i++) l.add(Track.letter(i));
-                return l;
-            }
-
-            @Override
-            public double[] snap(double la, double lo) {
-                return track.snapToTrack(la, lo);
-            }
-
-            @Override
-            public String[] describe(double[] s) {
-                int at = 0;
-                while (at < t.points.size() && t.points.get(at)[3] < s[3]) at++;
-                String from = Track.letter(at);
-                String to = at < t.points.size() ? Track.letter(at + 1)
-                        : t.sprint ? Track.letter(t.points.size() + 1) : "A";
-                String title = "Sector " + Track.letter(at + 1) + "  \u00B7  " + Math.round(s[3]) + " m from A";
-                String me = Track.letter(at + 1);
-                String sub = t.points.isEmpty()
-                        ? "Splits the lap into A\u2013" + me + " and " + me + "\u2013" + to + "."
-                        : "Splits " + from + "\u2013" + to + " into " + from + "\u2013" + me + " and " + me + "\u2013"
-                        + (at < t.points.size() ? Track.letter(at + 2) : to) + "."
-                        + (at < t.points.size() ? " Later letters move up one." : "");
-                return new String[]{title, sub};
-            }
-
-            @Override
-            public String hint() {
-                return "Press and hold on the track to place sector " + Track.letter(t.points.size() + 1);
-            }
-
-            @Override
-            public String button() {
-                return "ADD SECTOR";
-            }
-
-            @Override
-            public void picked(double[] s) {
-                String m = track.addSectorOnMap(s);
-                if (editPanel.getVisibility() == View.VISIBLE) toast(m); // the sidebar covers the screen
-                else trackScreen.showMessage(m, 3000);
-            }
-        });
+    private void finishTrackEdit(TrackDraft d, boolean asNew) {
+        mapPicker.close();
+        String m = track.saveDraft(d, asNew);
+        if (editPanel.getVisibility() == View.VISIBLE) toast(m); // the sidebar covers the screen
+        else trackScreen.showMessage(m, 3500);
+        TrackMap tm = trackScreen.trackMap();
+        if (tm != null) tm.showStart(track.track());
+        syncTrackPanel();
     }
 
     /** Mutes or unmutes track mode (kept for next time). */
@@ -1296,7 +1270,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         hand.setVisibility(track.hasStart() ? View.VISIBLE : View.GONE);
         hand.setText(lapOn ? (sprint ? "End run now" : "End lap now (next starts)") : (sprint ? "Start run now" : "Start lap now"));
         findViewById(R.id.btn_track_lap_cancel).setVisibility(lapOn ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.btn_track_point)).setText("Add sector on map");
+        ((TextView) findViewById(R.id.btn_track_point)).setText(t == null ? "Draw a track on the map" : "Edit track and sectors on map");
+        findViewById(R.id.btn_track_new_map).setVisibility(t == null ? View.GONE : View.VISIBLE);
         ((TextView) findViewById(R.id.track_type_note)).setText(sprint
                 ? "A to B: set start A and the finish, then add sectors B, C\u2026 on the map (hold on the track), or tap SECTOR on screen as you drive."
                 : "Circuit: set start A and drive one lap, then add sectors B, C\u2026 on the map (hold on the track). On the first lap you can also tap ADD SECTOR on screen as you drive. Sectors run A\u2013B, B\u2013C, C\u2013A.");
@@ -1363,16 +1338,16 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     /** Civvy and debug: "on", "off", "start", "finish", "reset", "best". Returns what to say. */
     private String trackVoice(String action) {
-        // Debug: "pickmap" opens the sector map; "pick:lat,lon[,go]" holds on it (adb can't).
-        if (action.startsWith("pick:")) {
-            String[] a = action.substring(5).split(",");
-            mapPicker.debugHold(Double.parseDouble(a[0]), Double.parseDouble(a[1]), a.length > 2);
+        // Debug over USB (taps are blocked): "edit"/"editnew" open the track editor, "ed:…" drives it.
+        if (action.startsWith("ed:")) {
+            if (mapPicker.mode() instanceof TrackEditor) ((TrackEditor) mapPicker.mode()).debug(action.substring(3));
             return null;
         }
         switch (action) {
-            case "pickmap":
-                openSectorPicker();
-                return null;
+            case "edit":
+            case "editnew":
+                openTrackEditor(action.equals("editnew"));
+                return "Here's the track on the map.";
             case "on":
                 if (track.isOn()) return "Track mode is on.";
                 requestTrackMode(true);
