@@ -59,6 +59,9 @@ public final class Civvy {
         /** Shows or hides one HUD box: "clock", "speed", "battery", "eta", "map" or "status". */
         void setBox(String box, boolean on);
 
+        /** Message pop-up on the map: {@code who} over {@code text}, gone after {@code holdMs}. */
+        void showNotice(String who, String text, boolean mail, long holdMs);
+
         /** Shows or hides the small "listening" light. */
         void showListening(boolean on);
     }
@@ -71,6 +74,7 @@ public final class Civvy {
     public static final String PREF_PRIVACY = "civvy_privacy";    // 0 sender, 1 hint, 2 ask first
     public static final String PREF_DIRECTIONS = "civvy_directions";
     public static final String PREF_COMMANDS = "civvy_commands";
+    public static final String PREF_POPUP = "civvy_popup";        // message pop-up on the HUD
     public static final String PREF_PEOPLE = "civvy_people";      // comma separated, empty = everyone
     public static final String PREF_APP_PREFIX = "civvy_app_";    // + app key
 
@@ -532,6 +536,7 @@ public final class Civvy {
     private void announce(Incoming m) {
         lastMessage = m; // "Hey Civvy, read the notification" works even if it wasn't announced
         remember(m);
+        popUp(m, false);
         if (!voiceOn()) return;
         int privacy = prefs.getInt(PREF_PRIVACY, PRIVACY_HINT);
         String who = m.group != null ? m.group : m.sender;
@@ -622,7 +627,32 @@ public final class Civvy {
     }
 
     private void read(Incoming m, Runnable after) {
+        popUp(m, true);
         say(m.sender + ": " + readable(m.text), false, after);
+    }
+
+    /**
+     * The message pop-up on the HUD. On arrival: who and the app (plus the hint, unless the
+     * privacy setting is "sender only"). While Civvy reads it: the words, held a bit longer.
+     */
+    private void popUp(Incoming m, boolean words) {
+        if (host == null || !prefs.getBoolean(PREF_POPUP, true)) return;
+        boolean mail = "Gmail".equals(m.app);
+        String text;
+        long hold;
+        if (words) {
+            text = readable(m.text);
+            hold = 4_000L + 65L * Math.min(text.length(), 240);
+        } else {
+            text = m.app;
+            int privacy = prefs.getInt(PREF_PRIVACY, PRIVACY_HINT);
+            if (privacy != PRIVACY_SENDER) {
+                String h = m.group == null ? hint(m) : (m.count > 1 ? numberWord(m.count) + " messages." : null);
+                if (h != null) text += " · " + h.replaceAll("\\.$", "");
+            }
+            hold = 8_000L;
+        }
+        host.showNotice(who(m), text, mail, hold);
     }
 
     // ------------------------------------------------------------ "read notifications"

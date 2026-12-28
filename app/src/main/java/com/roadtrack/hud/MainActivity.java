@@ -211,6 +211,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private FrameLayout mapContainer;
     private VehicleMarkerView marker;
     private com.roadtrack.hud.ui.TurnBannerView turnBanner;
+    private com.roadtrack.hud.ui.NoticeView noticeView;
     private com.roadtrack.hud.ui.Road3DView road3d;
     private boolean popupOpen = false;
     private long routeShownAt = 0; // when the current route appeared: its first road is shown briefly
@@ -300,6 +301,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         });
         marker = findViewById(R.id.vehicle_marker);
         turnBanner = findViewById(R.id.turn_banner);
+        noticeView = findViewById(R.id.notice);
         road3d = findViewById(R.id.road3d);
         road3dMap = findViewById(R.id.road3d_map);
         applyMapShape();
@@ -695,6 +697,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             }
 
             @Override
+            public void showNotice(String who, String text, boolean mail, long holdMs) {
+                noticeView.show(who, text, mail, holdMs);
+            }
+
+            @Override
             public void showListening(boolean on) {
                 listenDot.show(on);
             }
@@ -714,6 +721,10 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         });
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_directions)).setOnCheckedChangeListener(v ->
                 prefs.edit().putBoolean(Civvy.PREF_DIRECTIONS, v).apply());
+        ((ToggleSwitch) findViewById(R.id.toggle_civvy_popup)).setOnCheckedChangeListener(v -> {
+            prefs.edit().putBoolean(Civvy.PREF_POPUP, v).apply();
+            if (!v) noticeView.hide();
+        });
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_commands)).setOnCheckedChangeListener(v -> {
             prefs.edit().putBoolean(Civvy.PREF_COMMANDS, v).apply();
             if (v && !Civvy.hasMic(this)) {
@@ -774,6 +785,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         findViewById(R.id.seg_civvy_voice).setAlpha(voiceOn ? 1f : 0.4f);
         ((SegmentedControl) findViewById(R.id.seg_civvy_voice)).setSelectedIndex(prefs.getInt(Civvy.PREF_VOICE, Civvy.VOICE_ALBA));
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_directions)).setChecked(prefs.getBoolean(Civvy.PREF_DIRECTIONS, true), false);
+        ((ToggleSwitch) findViewById(R.id.toggle_civvy_popup)).setChecked(prefs.getBoolean(Civvy.PREF_POPUP, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_civvy_commands)).setChecked(prefs.getBoolean(Civvy.PREF_COMMANDS, true), false);
         boolean on = prefs.getBoolean(Civvy.PREF_ON, false);
         ((ToggleSwitch) findViewById(R.id.toggle_civvy)).setChecked(on, false);
@@ -950,6 +962,12 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             intent.removeExtra("civvy_turn");
             ui.postDelayed(() -> civvy.sayTurn(h), 1500);
         }
+        if (debuggable && intent != null && intent.getBooleanExtra("dismiss_disclaimer", false)) {
+            intent.removeExtra("dismiss_disclaimer"); // testing over USB, where taps are blocked
+            ui.postDelayed(() -> {
+                if (disclaimer != null) disclaimer.findViewById(R.id.disclaimer_ok).performClick();
+            }, 500);
+        }
         if (debuggable && intent != null && intent.getStringExtra("civvy_test") != null) {
             String[] t = intent.getStringExtra("civvy_test").split("\\|", 2);
             intent.removeExtra("civvy_test");
@@ -1057,6 +1075,22 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             turnBanner.setMaxWidthPx(Math.round(mapW / 2f - 40 * d));
         }
         turnBanner.setLayoutParams(blp);
+        // Message pop-up: top left of the map (the next-road card is bottom left);
+        // in the round map, centred near the top inside the circle.
+        android.widget.FrameLayout.LayoutParams nlp = (android.widget.FrameLayout.LayoutParams) noticeView.getLayoutParams();
+        if (prefs.getBoolean(PREF_MAP_CIRCLE, false)) {
+            float r = Math.min(mapW, mapH) / 2f;
+            nlp.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
+            nlp.leftMargin = 0;
+            nlp.topMargin = Math.round(mapH / 2f - r * 0.80f);
+            noticeView.setMaxWidthPx(Math.round(r * 1.15f));
+        } else {
+            nlp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+            nlp.leftMargin = Math.round(10 * d);
+            nlp.topMargin = Math.round(10 * d);
+            noticeView.setMaxWidthPx(Math.round(Math.max(mapW * 0.6f, Math.min(mapW - 60 * d, 320 * d))));
+        }
+        noticeView.setLayoutParams(nlp);
         if (hudMap != null) {
             hudMap.setVehicleAnchor(y, mapH);
             hudMap.refresh();

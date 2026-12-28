@@ -22,6 +22,8 @@ Free and open source (GNU GPL v3). No accounts and no API keys.
   - spoken turns: "In 150 metres, turn left onto Summit Avenue.";
   - message announcements that stay discreet (Messenger, WhatsApp, Messages, Telegram, Viber,
     Instagram, Gmail): "Maria, on Messenger. A question.", or "…Read it?";
+  - a message pop-up at the top of the map, styled like the next-road card: who and the app
+    (plus the hint), then the words while Civvy reads them; it fades away on its own;
   - voice commands after "Hey Civvy":
     - music: next song, previous, pause, play, volume up / down;
     - messages: "what is the notification" or "read it" (the latest), quiet;

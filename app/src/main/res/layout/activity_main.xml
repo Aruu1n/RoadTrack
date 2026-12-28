@@ -70,6 +70,14 @@
                 android:layout_gravity="bottom|start"
                 android:layout_margin="10dp" />
 
+            <!-- Message pop-up: who wrote and the app, then the words while Civvy reads them. Fades away. -->
+            <com.roadtrack.hud.ui.NoticeView
+                android:id="@+id/notice"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top|start"
+                android:layout_margin="10dp" />
+
             <!-- Green dot: blinks when 3D BETA switches the hologram on, stays while it is on. -->
             <com.roadtrack.hud.ui.IndicatorDot
                 android:id="@+id/beta_dot"
@@ -620,6 +628,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
+
+                    <LinearLayout style="@style/PanelSwitchRow">
+                        <TextView style="@style/PanelSwitchLabel" android:text="Show messages on HUD" />
+                        <com.roadtrack.hud.ui.ToggleSwitch
+                            android:id="@+id/toggle_civvy_popup"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/btn_civvy_access"
