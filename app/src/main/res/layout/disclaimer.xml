@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Safety notice shown every time RoadTrack opens. Pure black, never mirrored. -->
+<!-- Safety notice shown every time RoadTrack opens. Styled like the HUD itself: pure black,
+     plain type, one accent stripe, numbered rules. Never mirrored. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -11,93 +12,128 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:paddingStart="40dp"
-        android:paddingTop="20dp"
-        android:paddingEnd="40dp"
-        android:paddingBottom="20dp">
+        android:baselineAligned="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="56dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="56dp"
+        android:paddingBottom="24dp">
 
+        <!-- Left: what this is -->
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:layout_weight="0.42"
             android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:src="@drawable/ic_warning"
-                android:tint="#FFB300" />
+            <View
+                android:layout_width="3dp"
+                android:layout_height="match_parent"
+                android:background="#FFB300" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="20dp"
+                android:paddingEnd="32dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
+                    android:letterSpacing="0.3"
+                    android:text="CAUTION"
+                    android:textColor="#FFB300"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="sans-serif-light"
+                    android:lineSpacingMultiplier="0.95"
+                    android:text="Drive first.\nHUD second."
+                    android:textColor="#F2F5F7"
+                    android:textSize="34sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="RoadTrack is a hobby project, not certified navigation. You use it at your own risk."
+                    android:textColor="#80878E"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Right: the rules, then the button -->
+        <LinearLayout
+            android:id="@+id/disclaimer_rules"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="0.58"
+            android:orientation="vertical">
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:text="01" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Set the destination and layout before you drive. Don't touch the phone while moving." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:text="02" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Made for night drives. In daylight the reflection is faint." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:text="03" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="A phone in the sun can overheat. Stop if it gets hot, and never leave it in a parked car." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:text="04" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Lay the phone flat and secure it so it can't slide or block your view." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
+
+            <LinearLayout style="@style/DisclaimerRow">
+                <TextView style="@style/DisclaimerNum" android:text="05" />
+                <TextView style="@style/DisclaimerRule"
+                    android:text="Directions, speed and arrival times can be wrong. Road signs and traffic laws come first." />
+            </LinearLayout>
+
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#1C2126" />
 
             <TextView
+                android:id="@+id/disclaimer_ok"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
+                android:layout_height="44dp"
+                android:layout_gravity="end"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/disclaimer_button"
                 android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.18"
-                android:text="BEFORE YOU DRIVE"
+                android:gravity="center"
+                android:letterSpacing="0.22"
+                android:paddingStart="28dp"
+                android:paddingEnd="28dp"
+                android:text="I UNDERSTAND"
                 android:textColor="#F2F5F7"
-                android:textSize="17sp" />
+                android:textSize="12sp" />
         </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center"
-            android:text="RoadTrack is a hobby project, not certified navigation. You use it at your own risk."
-            android:textColor="#9AA0A6"
-            android:textSize="12.5sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
-
-            <LinearLayout style="@style/DisclaimerCard">
-                <ImageView style="@style/DisclaimerIcon" android:src="@drawable/ic_place" />
-                <TextView style="@style/DisclaimerCardTitle" android:text="Set up first" />
-                <TextView style="@style/DisclaimerCardText"
-                    android:text="Choose the destination and layout before you drive. Don't handle the phone while driving." />
-            </LinearLayout>
-
-            <LinearLayout style="@style/DisclaimerCard">
-                <ImageView style="@style/DisclaimerIcon" android:src="@drawable/ic_night" />
-                <TextView style="@style/DisclaimerCardTitle" android:text="Made for night drives" />
-                <TextView style="@style/DisclaimerCardText"
-                    android:text="The reflection is clearest at night. In daylight it is hard to see." />
-            </LinearLayout>
-
-            <LinearLayout style="@style/DisclaimerCard">
-                <ImageView style="@style/DisclaimerIcon" android:src="@drawable/ic_heat" android:tint="#FFB300" />
-                <TextView style="@style/DisclaimerCardTitle" android:text="Watch the heat" />
-                <TextView style="@style/DisclaimerCardText"
-                    android:text="A phone on a sunny dashboard can overheat. Stop if it gets hot. Never leave it in a parked car." />
-            </LinearLayout>
-
-            <LinearLayout style="@style/DisclaimerCard">
-                <ImageView style="@style/DisclaimerIcon" android:src="@drawable/ic_lock" />
-                <TextView style="@style/DisclaimerCardTitle" android:text="Secure the phone" />
-                <TextView style="@style/DisclaimerCardText"
-                    android:text="Keep it flat and secured so it can't slide or block your view." />
-            </LinearLayout>
-
-            <LinearLayout style="@style/DisclaimerCard">
-                <ImageView style="@style/DisclaimerIcon" android:src="@drawable/ic_warning" />
-                <TextView style="@style/DisclaimerCardTitle" android:text="You're in charge" />
-                <TextView style="@style/DisclaimerCardText"
-                    android:text="Directions, speed and arrival times can be wrong. Follow road signs, traffic rules and local laws." />
-            </LinearLayout>
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/disclaimer_ok"
-            style="@style/PanelDoneButton"
-            android:layout_width="260dp"
-            android:layout_marginTop="20dp"
-            android:text="I UNDERSTAND" />
     </LinearLayout>
 </ScrollView>
