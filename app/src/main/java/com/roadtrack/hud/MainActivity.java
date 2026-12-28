@@ -52,6 +52,8 @@ import com.roadtrack.hud.route.SpeedLimits;
 import com.roadtrack.hud.net.Rain;
 import com.roadtrack.hud.map.OfflineMaps;
 import com.roadtrack.hud.ui.NoticeView;
+import com.roadtrack.hud.ui.NowPlayingView;
+import com.roadtrack.hud.media.NowPlaying;
 import org.maplibre.android.geometry.LatLngBounds;
 import com.roadtrack.hud.route.ClimbDetector;
 import com.roadtrack.hud.route.RouteTracker;
@@ -139,6 +141,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
     private static final RectF DEF_ETA = new RectF(0.740f, 0.655f, 0.990f, 0.985f);
     private static final RectF DEF_STATUS = new RectF(0.330f, 0.800f, 0.655f, 0.930f);
     private static final RectF DEF_BATTERY = new RectF(0.760f, 0.060f, 0.985f, 0.300f);
+    private static final RectF DEF_MUSIC = new RectF(0.300f, 0.005f, 0.690f, 0.110f); // strip above the map
 
     /** Vehicle marker height inside the map, as a fraction from the top (matches the design). */
     private static final float MARKER_Y = 0.80f;
@@ -409,6 +412,46 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         showRecents();
     }
 
+    // ------------------------------------------------------------------ now playing
+    private static final String PREF_MUSIC = "now_playing"; // 0 pop-up, 1 box, 2 off
+    private static final int MUSIC_POPUP = 0, MUSIC_BOX = 1, MUSIC_OFF = 2;
+    private NowPlayingView musicView;
+    private NowPlaying nowPlaying;
+
+    private int musicMode() {
+        return prefs.getInt(PREF_MUSIC, MUSIC_POPUP);
+    }
+
+    /** The box shows only in BOX mode, and only with your layout or ALL (not the one-thing presets). */
+    private void syncMusicBox() {
+        if (musicView == null) return;
+        String p = prefs.getString(PREF_PRESET, "mine");
+        board.setSlotVisible("music", musicMode() == MUSIC_BOX && ("mine".equals(p) || "all".equals(p)));
+    }
+
+    private void startNowPlaying() {
+        if (nowPlaying == null) {
+            nowPlaying = new NowPlaying(this, new NowPlaying.Listener() {
+                @Override
+                public void onUpdate(NowPlaying.Track t) {
+                    musicView.setTrack(t);
+                }
+
+                @Override
+                public void onNewSong(NowPlaying.Track t) {
+                    if (musicMode() != MUSIC_POPUP) return;
+                    String line = t.artist.isEmpty() ? t.app : t.app.isEmpty() ? t.artist : t.artist + " \u00B7 " + t.app;
+                    noticeView.show(t.title, line, NoticeView.MUSIC, 6_000);
+                }
+            });
+        }
+        if (musicMode() == MUSIC_OFF) {
+            nowPlaying.stop();
+            return;
+        }
+        if (!nowPlaying.start()) musicView.setNoAccess();
+    }
+
     // ------------------------------------------------------------------ offline map
     private OfflineMaps offline;
 
@@ -569,8 +612,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         board.addSlot("status", "STATUS", statusView, DEF_STATUS);
         board.addSlot("battery", "BATTERY", batteryView, DEF_BATTERY);
         board.addSlot("eta", "ETA", eta, DEF_ETA);
+        musicView = findViewById(R.id.music_view);
+        board.addSlot("music", "NOW PLAYING", musicView, DEF_MUSIC);
         board.fromJson(prefs.getString(PREF_LAYOUT, null));
         if (!"mine".equals(prefs.getString("preset", "mine"))) applyPresetLayout(prefs.getString("preset", "mine"));
+        else syncMusicBox();
         board.setOnLayoutEditedListener(this::saveLayout);
 
         // TextureView mode: lets the map be clipped to rounded corners and mirrored with the rest of the HUD.
@@ -622,6 +668,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         showDisclaimer();
         ui.post(clockTick);
         registerReceiver(batteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        startNowPlaying();
     }
 
     @Override
@@ -632,6 +679,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         mapPicker.onResume();
         hideSystemBars();
         updateCivvyAccess(); // back from the phone's settings
+        if (nowPlaying != null && musicMode() != MUSIC_OFF) startNowPlaying(); // access may have just been allowed
         civvy.setForeground(true);
     }
 
@@ -649,6 +697,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         if (testDrive != null) testDrive.stop();
         ui.removeCallbacks(clockTick);
         unregisterReceiver(batteryReceiver);
+        if (nowPlaying != null) nowPlaying.stop();
         // Navigating: GPS and directions carry on with the screen off (see NavService).
         if (destination == null) gps.stop();
         mapPicker.onStop();
@@ -1094,6 +1143,11 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
 
     // ------------------------------------------------------------ presets
 
+    private static final String[] MUSIC_NOTES = {
+            "When a new song starts, a card with the song and artist slides onto the map, then fades away.",
+            "A NOW PLAYING box on the HUD with the song, artist and progress. Move and resize it in Layout.",
+            "Music is not shown.",
+    };
     private static final String PREF_PRESET = "preset";
     private static final String[] PRESETS = {"mine", "all", "focus", "map", "speed"};
     private static final String[] PRESET_NOTES = {
@@ -1148,6 +1202,7 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 board.fromJson(prefs.getString(PREF_LAYOUT, null));
                 break;
         }
+        syncMusicBox();
     }
 
     // ------------------------------------------------------------ more options
@@ -1248,6 +1303,17 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
                 final int top = y;
                 if (sv != null) { final View s = sv; s.postDelayed(() -> s.scrollTo(0, Math.max(0, top - 40)), 400); }
             }, 1500);
+        }
+        if (debuggable && intent != null && intent.getStringExtra("test_song") != null) {
+            String[] t = intent.getStringExtra("test_song").split("\\|", 2);
+            intent.removeExtra("test_song");
+            ui.postDelayed(() -> { if (nowPlaying != null) nowPlaying.pretend(t[0], t.length > 1 ? t[1] : ""); }, 1500);
+        }
+        if (debuggable && intent != null && intent.getIntExtra("music_mode", -1) >= 0) {
+            prefs.edit().putInt(PREF_MUSIC, intent.getIntExtra("music_mode", 0)).apply();
+            intent.removeExtra("music_mode");
+            syncMusicBox();
+            startNowPlaying();
         }
         if (debuggable && intent != null && intent.getBooleanExtra("test_offline", false)) {
             intent.removeExtra("test_offline");
@@ -1928,6 +1994,14 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
             prefs.edit().putBoolean(PREF_HEAT, v).apply();
             if (!v && cooling) stopCooling();
         });
+        SegmentedControl music = findViewById(R.id.seg_music);
+        music.setOptions("POP-UP", "BOX", "OFF");
+        music.setOnSelectListener(i -> {
+            prefs.edit().putInt(PREF_MUSIC, i).apply();
+            ((TextView) findViewById(R.id.music_note)).setText(MUSIC_NOTES[i]);
+            syncMusicBox();
+            startNowPlaying();
+        });
         ((ToggleSwitch) findViewById(R.id.toggle_rain)).setOnCheckedChangeListener(v ->
                 prefs.edit().putBoolean(PREF_RAIN, v).apply());
         ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setOnCheckedChangeListener(v -> {
@@ -2052,6 +2126,8 @@ public class MainActivity extends Activity implements LocationTracker.Listener {
         findViewById(R.id.dest_save).setVisibility(destination != null ? View.VISIBLE : View.GONE);
         ((ToggleSwitch) findViewById(R.id.toggle_speed_limit)).setChecked(prefs.getBoolean(PREF_LIMIT, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_heat)).setChecked(prefs.getBoolean(PREF_HEAT, true), false);
+        ((SegmentedControl) findViewById(R.id.seg_music)).setSelectedIndex(musicMode());
+        ((TextView) findViewById(R.id.music_note)).setText(MUSIC_NOTES[musicMode()]);
         ((ToggleSwitch) findViewById(R.id.toggle_rain)).setChecked(prefs.getBoolean(PREF_RAIN, true), false);
         ((ToggleSwitch) findViewById(R.id.toggle_autostart)).setChecked(prefs.getBoolean(CarReceiver.PREF_AUTOSTART, false), false);
         if (destination != null) {

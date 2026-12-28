@@ -113,6 +113,14 @@
             android:background="@color/hud_black"
             android:padding="4dp" />
 
+        <com.roadtrack.hud.ui.NowPlayingView
+            android:id="@+id/music_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/hud_black"
+            android:padding="4dp"
+            android:visibility="gone" />
+
         <com.roadtrack.hud.ui.BatteryView
             android:id="@+id/battery_view"
             android:layout_width="match_parent"
@@ -608,6 +616,24 @@
                     android:layout_marginBottom="4dp"
                     android:lineSpacingExtra="2dp"
                     android:text="Saves the map around your route (or 15 km around you) so it still shows with no signal. One area is kept. Routes and search still need the internet."
+                    android:textColor="#6C737B"
+                    android:textSize="12sp" />
+
+                <View style="@style/PanelDivider" android:layout_marginTop="16dp" android:layout_marginBottom="18dp" />
+
+                <TextView style="@style/PanelCaption" android:text="NOW PLAYING" />
+
+                <com.roadtrack.hud.ui.SegmentedControl
+                    android:id="@+id/seg_music"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/music_note"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="2dp"
                     android:textColor="#6C737B"
                     android:textSize="12sp" />
 

@@ -23,7 +23,7 @@ public class NoticeView extends View {
     private static final int AMBER = 0xFFFFB300, GREEN = 0xFF34C759;
 
     /** What the icon shows. */
-    public static final int CHAT = 0, MAIL = 1, CALL = 2, HEAT = 3, RAIN = 4, FLAG = 5, DOWNLOAD = 6;
+    public static final int CHAT = 0, MAIL = 1, CALL = 2, HEAT = 3, RAIN = 4, FLAG = 5, DOWNLOAD = 6, MUSIC = 7;
     private static final long FADE_MS = 300;
     private static final int MAX_LINES = 2;
 
@@ -233,6 +233,17 @@ public class NoticeView extends View {
                 path.lineTo(cx + s * 0.35f, cy - s * 0.02f);
                 path.lineTo(cx - s * 0.3f, cy - s * 0.02f);
                 c.drawPath(path, icon);
+                return;
+            }
+            case MUSIC: { // two beamed notes
+                float hw2 = s * 0.15f, hh2 = s * 0.11f;
+                float lx = cx - s * 0.40f, rx = cx + s * 0.08f, ly = cy + s * 0.30f, ry = cy + s * 0.20f;
+                c.drawOval(new RectF(lx, ly - hh2, lx + 2 * hw2, ly + hh2), icon);
+                c.drawOval(new RectF(rx, ry - hh2, rx + 2 * hw2, ry + hh2), icon);
+                float ls = lx + 2 * hw2, rs = rx + 2 * hw2;
+                c.drawLine(ls, ly, ls, cy - s * 0.30f, icon);
+                c.drawLine(rs, ry, rs, cy - s * 0.42f, icon);
+                c.drawLine(ls, cy - s * 0.30f, rs, cy - s * 0.42f, icon);
                 return;
             }
             case DOWNLOAD: { // arrow into a tray
